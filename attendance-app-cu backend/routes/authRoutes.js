@@ -3,6 +3,6 @@ const router = express.Router();
 const { login, signup } = require("../controllers/authController");
 
 router.post("/signup", signup);
-router.post("/login", login);
+router.post("/login", require("../middleware/loginThrottle"), login);
 
 module.exports = router;

@@ -24,7 +24,8 @@
     "test": "react-scripts test",
     "eject": "react-scripts eject",
     "face-service": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File face_service/start.ps1",
-    "both": "concurrently \"npm start\" \"npm run backend\" \"npm run face-service\""
+    "both": "concurrently \"npm start\" \"npm run backend\"",
+    "with-face-service": "concurrently \"npm start\" \"npm run backend\" \"npm run face-service\""
   },
   "eslintConfig": {
     "extends": [
@@ -45,6 +46,7 @@
     ]
   },
   "devDependencies": {
-    "concurrently": "^9.2.1"
+    "concurrently": "^9.2.1",
+    "tailwindcss": "^3.4.19"
   }
 }

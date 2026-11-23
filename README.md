@@ -1,153 +1,96 @@
 # Smart Attendance — website and shared backend
 
-Attendance management for teachers, students, and administrators, with manual marking and face recognition from classroom photographs. This folder contains the React website, shared Express API, PostgreSQL schema, and Python recognition service. The sibling [Flutter app](../attendify_mobile/README.md) uses the same API and database.
+React website, Express API, PostgreSQL schema and retained Python recognition service. The [Flutter client](../attendify_mobile/README.md) shares this API/database. Read [handover.md](handover.md) for architecture and [ISSUES_REVIEW.md](ISSUES_REVIEW.md) for implementation/deferred statuses.
 
-Read [handover.md](handover.md) for architecture, API contracts, business rules, file locations, and known issues. Documentation reflects the workspace reviewed on **23 November 2026**.
+## Current rules
 
-## Implemented features
-
-- Teacher/student authentication, profiles, password changes, and teacher preferences.
-- Admin account management, CSV import/export, subject management, teacher assignment, and enrollment management.
-- Database-driven programmes, semesters, and subject names; enrollment synchronization by programme/semester.
-- Teacher dashboards, thresholds, daily attendance, reports, and frequent absentees.
-- Backend-connected student dashboards, attendance history, reports, and class rosters.
-- Face registration with one or two photos and 512-dimensional ArcFace templates.
-- Automatic attendance from one to eight classroom photos, followed by teacher corrections.
-- Manual attendance for every enrolled student on a selected date.
-
-The former README's batch/Supabase/lecture-planning description is obsolete. Some older UI actions remain out of sync with the API; see the handover.
-
-## Architecture
-
-```text
-React website (3000) ─┐
-                     ├─ Express API (5000) ─ PostgreSQL (normally 5432)
-Flutter app ─────────┘          │
-                               └─ Flask face service (5001)
-                                  RetinaFace + ArcFace / ONNX
-```
-
-Clients use app-managed JWTs. Only Express accesses PostgreSQL. Clients upload images to Express; Express sends base64 images and enrolled students' templates to Python.
-
-## Prerequisites
-
-- Node.js/npm compatible with the checked-in locks. No Node version is pinned; check dependency engine requirements.
-- PostgreSQL with permission to create the schema and `pgcrypto` extension.
-- For the bundled Windows face launcher: 64-bit Python 3.10, pip, and sufficient disk/RAM for TensorFlow and model weights.
-- Network access for initial model downloads unless weights are already cached.
+- Public signup is closed on the API and both clients. Only administrators create accounts.
+- Attendance is manual, with one record per subject per day. Recognition UI is hidden; recognition code/issues are retained and deferred.
+- Programmes, semesters, subject metadata and enrollments come from PostgreSQL, without a bundled application catalogue.
+- Matching programme/semester updates re-enroll students, including previous admin removals.
+- Teachers view rosters and take attendance; administrators manage accounts, subjects, assignments and enrollment.
 
 ## Setup
 
-Run from this folder:
+Install compatible Node/npm, PostgreSQL and the locked packages:
 
 ```powershell
 npm ci
 npm --prefix "./attendance-app-cu backend" ci
 ```
 
-Create a root `.env` with the API origin **including a trailing slash**:
+The tracked [.env.example](.env.example) and [backend example](<attendance-app-cu backend/.env.example>) contain safe templates. Existing local secrets were preserved. For a new checkout, copy each example to `.env` and fill the backend credentials.
+
+Root `.env` uses the origin with a trailing slash, without `/api`:
 
 ```dotenv
+PORT=3000
 REACT_APP_BACKEND_URL=http://localhost:5000/
 ```
 
-Create `attendance-app-cu backend/.env` with your own values:
+Backend `.env`:
 
 ```dotenv
+NODE_ENV=development
 DB_HOST=localhost
 DB_PORT=5432
 DB_NAME=attendance_app
 DB_USER=attendance_app
-DB_PASSWORD=replace-with-your-database-password
+DB_PASSWORD=replace-locally
 JWT_SECRET=replace-with-a-long-random-secret
 ADMIN_EMAIL=admin@example.com
-ADMIN_PASSWORD=replace-with-your-admin-password
-FACE_SERVICE_URL=http://127.0.0.1:5001
-FACE_SERVICE_TIMEOUT=120000
+ADMIN_PASSWORD=replace-locally
+DEFAULT_ACCOUNT_PASSWORD=12345678
+PORT=5000
+CORS_ORIGINS=http://localhost:3000,http://localhost:8080
 ```
 
-`JWT_SECRET`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` are required at API startup. Admin credentials come from the environment; no admin signup or database row is used. Keep backend secrets out of React environment variables.
+Keep secrets out of React variables. Production requires explicit CORS_ORIGINS, HTTPS and intended API addresses. Native mobile requests have no browser Origin. Development defaults allow localhost/127.0.0.1 ports 3000 and 8080. Auth attempts are throttled in memory; use a shared store for multiple API processes.
 
-Create the empty database and database login role yourself, then initialize once:
+For a **new empty database**, create the database/login and run:
 
 ```powershell
 npm --prefix "./attendance-app-cu backend" run db:init
 ```
 
-**Use an empty database.** The SQL has unconditional `CREATE TABLE` statements: this is a bootstrap, not a repeatable migration. It seeds B.Tech semesters 1–8 and M.Tech/MSc/MCA semesters 1–4, but no subjects or accounts. Do not uncomment schema-drop instructions against existing data.
+Bootstrap is not repeatable against existing tables. Configure `academic_programmes` and `academic_programme_semesters` in PostgreSQL; no fixed choices or accounts are seeded from code.
 
-## Running
+For an **existing database**, pending versioned migrations run automatically whenever the backend starts, before it accepts requests. Already-applied migrations are skipped. If migration fails, startup stops; it does not serve against a partially updated schema. The optional manual command is:
 
-On Windows, start all three processes:
+```powershell
+npm --prefix "./attendance-app-cu backend" run db:migrate
+```
+
+The local account-security/semester migration has been applied. The app's DB role lacks REFERENCES privileges on the academic tables; their owner must apply [academic_constraints.sql](<attendance-app-cu backend/db/admin/academic_constraints.sql>) once to add the existing-database composite foreign keys. The backend already validates choices against those tables. Migration execution preserves data and rolls back on failure.
+
+## Run
 
 ```powershell
 npm run both
 ```
 
-Or use separate terminals:
+This starts React at localhost:3000 and API at localhost:5000 by default. `/landing` offers login and `/admin/login` is the admin console. Separate processes: `npm start` and `npm run backend`.
 
-```powershell
-npm start
-npm run backend
-npm run face-service
-```
+Python is **not required for the active manual workflow**. Its launch commands remain `npm run face-service` (Windows) and `npm run with-face-service` (all three processes). Existing recognition upload/model contracts remain documented in the handover and have not been repaired or recalibrated.
 
-| Process | Address | Notes |
-| --- | --- | --- |
-| Website | `http://localhost:3000` | `/landing` for login/signup; `/admin/login` for admin |
-| API | `http://localhost:5000` | Port is hardcoded in `server.js` |
-| Python | `http://127.0.0.1:5001` | Configurable through its process environment |
+## Administrator workflow
 
-The Windows launcher creates `face_service/.venv`, attempts installation of the bundled legacy dlib wheel, installs `requirements.txt`, then starts `app.py`. The current engine uses RetinaFace/ArcFace. The launcher installs dependencies on each run and can exit successfully after warning that Python is missing; confirm service health independently.
+1. Configure academic options in the database.
+2. Log in as admin; add/import student or teacher accounts using the existing forms/CSV templates in [public/data](public/data).
+3. New accounts use `DEFAULT_ACCOUNT_PASSWORD`, set to **12345678**. Creation also downloads `new-account-credentials.csv` with the initial credentials. Save/share it securely; existing-account updates preserve passwords and do not return credentials.
+4. Users can sign in immediately with the administrator-provided password. Password changes are optional and keep users signed in; existing JWTs remain valid until normal expiry.
+5. Create database subjects and assign teachers; matching students enroll automatically.
+6. Teachers select a subject/date, mark every enrolled student and save. Existing dates are editable; manual records/summary updates commit together.
 
-On Linux/macOS, install `face_service/requirements.txt` into a suitable virtual environment, then run from `face_service`:
+Students can view their attendance, reports and roster; peer contact/profile fields are restricted. Account/profile APIs remain JWT-protected. Daily attendance, subject percentages and overall percentages have separate meanings.
 
-```bash
-python app.py
-# Alternatively, with gunicorn installed:
-PORT=5001 bash start.sh
-```
-
-`npm run both` is Windows-specific because it invokes PowerShell. Python reads process environment variables, not the backend `.env` automatically.
-
-## First workflow
-
-1. Sign in at `/admin/login` with the configured credentials.
-2. Create/import teachers and students. Students require a programme and semester.
-3. Create a subject and assign a teacher. Database triggers enroll matching students.
-4. Log in as the teacher and select the subject. Mark manually or register student faces before automatic marking.
-5. Upload classroom photos and a date for recognition. Recognition **immediately saves attendance**; corrections save subsequent overrides.
-6. Log in as a student to view saved records and register their own face from the website profile.
-
-New admin-imported accounts use the source-defined initial password `12345678`; users should change it through their profile. Existing imported accounts retain their password. CSV templates are in [public/data](public/data).
-
-## Face contracts
-
-- Registration: multipart `faceImages`, one or two files, up to 5 MiB each.
-- Attendance: multipart `faceImages`, one to eight files, up to 10 MiB each, plus `date=YYYY-MM-DD`.
-- Images must be JPEG, PNG, or WebP. Active attendance routes do not accept video.
-- Each registration photo must contain exactly one usable face; two photos must match the same person.
-- Recognition in any classroom photo marks a student present. All other enrolled students, including those without templates, are absent until corrected.
-- Similarity defaults: classroom `0.50`, registration pair `0.60`. These provisional model thresholds are separate from attendance percentage thresholds.
-
-## Checks and build
+## Checks
 
 ```powershell
 npm run build
 npm test -- --watchAll=false --passWithNoTests
 ```
 
-The frontend test command was executed during this documentation update and returned **No tests found**. Testing Library is installed, but no app-owned web test files are present. The backend has no test script/framework. `face_service/test_registration.py` is a live-service manual probe using local images, not an isolated automated suite. Production build and live database/recognition flows were not validated in this documentation task.
+No new test code was added, per instruction; the global policy requires asking before adding it. The web project currently has no app-owned tests and the backend has no test framework. Run existing build/lint/manual checks and report their actual outcomes. `/health` reports API process health, not a DB readiness query.
 
-After startup, check `/health` on the API, `/health` on Python, and Python `/health/models`. API health does not query PostgreSQL; model health loads/checks models and may be slow.
-
-## Known limitations
-
-- Teacher roster add/remove buttons call endpoints absent from the active router; use admin management.
-- Mobile face uploads use an incompatible field, and mobile student signup omits required academic fields. Both handovers explain these gaps.
-- The mobile static curriculum asset can hide or mislabel database-created subjects.
-- There is one attendance record per subject/date, without separate same-day lecture sessions.
-- Attendance writes/recalculations are not a single transaction and can partially update.
-- Production hardening is unfinished: open CORS, no configured rate limiting, JWTs in client storage, environment-based admin password, fixed import passwords, and an unauthenticated Python service.
-
-Deployment needs real API URLs, HTTPS, SPA route fallback, database backups, private Python access, persistent model storage, and appropriate worker resources. No complete deployment pipeline or dedicated license file is present; the backend package declares ISC.
+No complete deployment pipeline/license file is present. Retained face-service implementation details and deferred risks are in the handover; production Android identity/signing is documented in the mobile README.

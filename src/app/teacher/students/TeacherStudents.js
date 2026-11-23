@@ -1,556 +1,198 @@
-import { useContext, useState, useMemo, useEffect, useCallback } from "react";
+import { ArrowUpRight } from "lucide-react";
+import { SubjectPageHeader } from "../../../components/subjectUi/SubjectUi";
+import { useContext, useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
-
 import SubjectContext from "../../../context/subject/SubjectContext";
-import AlertContext from "../../../context/alert/AlertContext";
-
-import StudentModal from "../../../components/studentModal/StudentModal";
 import StudentDetailsModal from "../../../components/studentDetailsModal/StudentDetailsModal";
-import FaceRegisterModal from "../../../components/faceRegisterModal/FaceRegisterModal";
-
-import useDelayedLoading from "../../../hooks/useDelayedLoading";
 import { TeacherStudentsSkeleton } from "../../../components/skeletons/Skeletons";
-
 import "./TeacherStudents.css";
 
-const Students = () => {
-  const { activeSubject, fetchSubjectById } = useContext(SubjectContext);
-
-  const { showAlert } = useContext(AlertContext);
-
+export default function TeacherStudents() {
   const { subjectId } = useParams();
-
+  const { activeSubject } = useContext(SubjectContext);
   const [students, setStudents] = useState([]);
-  const [studentsLoading, setStudentsLoading] = useState(true);
-
-  const [isStudentModalOpen, setIsStudentModalOpen] = useState(false);
-
   const [selectedStudent, setSelectedStudent] = useState(null);
-
-  const [openMenuId, setOpenMenuId] = useState(null);
-
-  const [showDetails, setShowDetails] = useState(false);
-
-  const [showFaceRegister, setShowFaceRegister] = useState(false);
-
-  // ---------------------------------------------------------
-  // FETCH STUDENTS
-  // ---------------------------------------------------------
-
-  const fetchStudents = useCallback(async () => {
-    if (!subjectId) {
-      setStudents([]);
-      setStudentsLoading(false);
-      return;
-    }
-
-    setStudentsLoading(true);
-
-    try {
-      const token = localStorage.getItem("token");
-
-      if (!token) {
-        throw new Error("Authentication token not found");
-      }
-
-      const res = await fetch(
-        `${process.env.REACT_APP_BACKEND_URL}api/students/${subjectId}`,
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        },
-      );
-
-      const data = await res.json();
-
-      if (!res.ok) {
-        throw new Error(data?.error || "Failed to fetch students");
-      }
-
-      if (!Array.isArray(data)) {
-        throw new Error("Invalid student list received from server");
-      }
-
-      setStudents(data);
-    } catch (err) {
-      console.error("[TeacherStudents] Failed to fetch students:", err);
-
-      setStudents([]);
-
-      showAlert?.("Error", err.message || "Failed to load students", "danger");
-    } finally {
-      setStudentsLoading(false);
-    }
-  }, [subjectId, showAlert]);
-
-  // ---------------------------------------------------------
-  // LOAD SUBJECT + STUDENTS
-  // ---------------------------------------------------------
-
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [retry, setRetry] = useState(0);
   useEffect(() => {
-    if (!subjectId) {
-      setStudents([]);
-      setStudentsLoading(false);
-      return;
-    }
-
-    fetchStudents();
-  }, [subjectId, fetchStudents]);
-
-  // ---------------------------------------------------------
-  // ADD STUDENT
-  // ---------------------------------------------------------
-
-  const handleAddStudent = async (student) => {
-    if (!subjectId) {
-      showAlert?.("Error", "No subject selected", "danger");
-      return;
-    }
-
-    try {
-      const token = localStorage.getItem("token");
-
-      if (!token) {
-        throw new Error("Authentication token not found");
-      }
-
-      const res = await fetch(
-        `${process.env.REACT_APP_BACKEND_URL}api/students`,
-        {
-          method: "POST",
-
-          headers: {
-            Authorization: `Bearer ${token}`,
-            "Content-Type": "application/json",
-          },
-
-          body: JSON.stringify({
-            name: student.name,
-            email: student.email,
-            roll: student.roll,
-            department: student.department,
-            institution: student.institution,
-            subjectId,
-          }),
-        },
-      );
-
-      const data = await res.json();
-
-      if (!res.ok) {
-        throw new Error(data?.error || "Failed to add student");
-      }
-
-      /*
-       * Reload the authoritative roster.
-       */
-      await fetchStudents();
-
-      /*
-       * Refresh the subject so total_students is updated
-       * in SubjectContext.
-       */
-      await fetchSubjectById(subjectId);
-
-      if (data?.message) {
-        showAlert?.("Information", data.message, "primary");
-      } else {
-        showAlert?.("Added", "New student was added", "success");
-      }
-    } catch (err) {
-      console.error("[TeacherStudents] Add student error:", err);
-
-      showAlert?.("Error", err.message || "Failed to add student", "danger");
-    }
-  };
-
-  // ---------------------------------------------------------
-  // REMOVE STUDENT FROM SUBJECT
-  // ---------------------------------------------------------
-
-  const handleDeleteStudent = async (studentId) => {
-    if (!subjectId || !studentId) {
-      return;
-    }
-
-    try {
-      const token = localStorage.getItem("token");
-
-      if (!token) {
-        throw new Error("Authentication token not found");
-      }
-
-      const res = await fetch(
-        `${process.env.REACT_APP_BACKEND_URL}api/students/${studentId}/${subjectId}`,
-        {
-          method: "DELETE",
-
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        },
-      );
-
-      const data = await res.json();
-
-      if (!res.ok) {
-        throw new Error(data?.error || "Failed to remove student");
-      }
-
-      /*
-       * Reload authoritative roster.
-       */
-      await fetchStudents();
-
-      /*
-       * Refresh subject student count.
-       */
-      await fetchSubjectById(subjectId);
-
-      setOpenMenuId(null);
-
-      showAlert?.("Deleted", "Student was removed from this subject", "danger");
-    } catch (err) {
-      console.error("[TeacherStudents] Delete student error:", err);
-
-      showAlert?.("Error", err.message || "Failed to remove student", "danger");
-    }
-  };
-
-  // ---------------------------------------------------------
-  // CLOSE DROPDOWN WHEN CLICKING OUTSIDE
-  // ---------------------------------------------------------
-
-  useEffect(() => {
-    const handleClickOutside = (e) => {
-      if (!e.target.closest(".actions")) {
-        setOpenMenuId(null);
-      }
-    };
-
-    document.addEventListener("mousedown", handleClickOutside);
-
-    return () => {
-      document.removeEventListener("mousedown", handleClickOutside);
-    };
-  }, []);
-
-  // ---------------------------------------------------------
-  // STATS
-  // ---------------------------------------------------------
-
-  const stats = useMemo(() => {
-    const total = students.length;
-
-    const registered = students.filter(
-      (student) => student.faceRegistered,
-    ).length;
-
-    const completion = total === 0 ? 0 : Math.round((registered / total) * 100);
-
-    return {
-      total,
-      registered,
-      completion,
-    };
-  }, [students]);
-
-  const isEmpty = students.length === 0;
-
-  // ---------------------------------------------------------
-  // PAGE LOADING
-  // ---------------------------------------------------------
-
-  /*
-   * Students are loaded directly from:
-   *
-   * GET /api/students/:subjectId
-   *
-   * We do not block the page based on SubjectContext.
-   */
-  const pageLoading = studentsLoading;
-
-  const showPageSkeleton = useDelayedLoading(pageLoading);
-
-  if (showPageSkeleton) {
-    return <TeacherStudentsSkeleton />;
-  }
-
-  // ---------------------------------------------------------
-  // PAGE
-  // ---------------------------------------------------------
-
+    const controller = new AbortController();
+    setLoading(true);
+    setError("");
+    fetch(`${process.env.REACT_APP_BACKEND_URL}api/students/${subjectId}`, {
+      headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        const data = await response.json();
+        if (!response.ok || !Array.isArray(data))
+          throw new Error(data.error || "Unable to load the roster");
+        if (!controller.signal.aborted) setStudents(data);
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted) setError(error.message);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [subjectId, retry]);
+  if (loading) return <TeacherStudentsSkeleton />;
   return (
     <div className="container-fluid students-page page-enter">
-      {/* PAGE HEADER */}
-
-      <div className="students-hero">
-        <div>
-          <h1>Students</h1>
-
-          <p>Manage roster, attendance health and face registration.</p>
+      <SubjectPageHeader
+        title="Students"
+        description={`Class roster for ${activeSubject?.name || "this subject"}.`}
+      />
+      {error ? (
+        <div role="alert" className="alert alert-danger">
+          {error}{" "}
+          <button
+            type="button"
+            className="btn btn-outline-danger ms-2"
+            onClick={() => setRetry((value) => value + 1)}
+          >
+            Retry
+          </button>
         </div>
-      </div>
-
-      {/* FACE REGISTRATION STATUS */}
-
-      <div className="card students-card mb-4">
-        <div className="card-body">
-          <h5 className="card-title">Face Registration Status</h5>
-
-          {isEmpty ? (
-            <div className="empty-card-state">
-              <i className="fa-solid fa-users"></i>
-
-              <p>No students added yet</p>
-
-              <small>Add students to enable face registration</small>
-            </div>
-          ) : (
-            <>
-              <p className="text-muted mb-4">
-                An overview of face registration completion for this subject.
-              </p>
-
-              <div className="row text-center">
-                <div className="col">
-                  <h3>{stats.total}</h3>
-
-                  <p className="text-muted">Total Students</p>
-                </div>
-
-                <div className="col">
-                  <h3>{stats.registered}</h3>
-
-                  <p className="text-muted">Faces Registered</p>
-                </div>
-
-                <div className="col">
-                  <h3>{stats.completion}%</h3>
-
-                  <p className="text-muted">Completion</p>
-                </div>
+      ) : (
+        <section
+          className="card attendance-card attendance-students-card"
+          aria-labelledby="roster-title"
+        >
+          <div className="card-body">
+            <div className="students-header tw-flex-wrap">
+              <div>
+                <h2 id="roster-title" className="students-title">
+                  Student roster
+                </h2>
+                <p className="students-subtitle">
+                  Accounts and enrollment are managed by your administrator.
+                </p>
               </div>
-            </>
-          )}
-        </div>
-      </div>
-
-      {/* STUDENT ROSTER */}
-
-      <div className="card students-card">
-        <div className="card-body">
-          <div className="d-flex justify-content-between align-items-center mb-3">
-            <div>
-              <h5 className="card-title mb-1">
-                Student Roster for {activeSubject?.name || "Subject"}
-              </h5>
-
-              <p className="students-subtitle mb-0">
-                Manage your class roster. Add, view, or remove students.
+              <span className="students-count">
+                {students.length}{" "}
+                {students.length === 1 ? "Student" : "Students"}
+              </span>
+            </div>
+            {students.length === 0 ? (
+              <p className="tw-m-0 tw-py-6 tw-text-slate-500">
+                No students are enrolled. Contact your administrator.
               </p>
-            </div>
-
-            <button
-              className="btn btn-primary"
-              onClick={() => setIsStudentModalOpen(true)}
-            >
-              <i className="fa-solid fa-user-plus"></i> Add Students
-            </button>
-          </div>
-
-          {isEmpty ? (
-            <div className="empty-table-state">
-              <i className="fa-solid fa-user-plus"></i>
-
-              <p>No students in this subject</p>
-
-              <small>
-                Click <strong>Add Students</strong> to start managing attendance
-              </small>
-            </div>
-          ) : (
-            <div className="students-table">
-              {/* TABLE HEADER */}
-
-              <div className="students-table-header">
-                <span>Student</span>
-                <span>Roll No.</span>
-                <span>Attendance</span>
-                <span>Face Status</span>
-                <span></span>
-              </div>
-
-              {/* STUDENTS */}
-
-              {students.map((student) => {
-                const attendance = Number(student.attendance || 0);
-
-                const faceRegistered = Boolean(student.faceRegistered);
-
-                return (
-                  <div key={student.id} className="students-table-row">
-                    {/* STUDENT */}
-
-                    <div className="student-info">
-                      <img
-                        src={
-                          student.avatar ||
-                          `https://i.pravatar.cc/40?u=${student.id}`
-                        }
-                        alt={student.name}
-                      />
-
-                      <span>{student.name}</span>
-                    </div>
-
-                    {/* ROLL */}
-
-                    <span>{student.roll || "-"}</span>
-
-                    {/* ATTENDANCE */}
-
-                    <span className="attendance-percent">{attendance}%</span>
-
-                    {/* FACE STATUS */}
-
-                    <span
-                      className={`face-status ${
-                        faceRegistered ? "ok" : "missing"
-                      }`}
-                    >
-                      {faceRegistered ? (
-                        <>
-                          <i className="fa-solid fa-circle-check"></i>{" "}
-                        </>
-                      ) : (
-                        <>
-                          <i className="fa-solid fa-circle-xmark"></i>{" "}
-                        </>
-                      )}
-                    </span>
-
-                    {/* ACTIONS */}
-
-                    <span
-                      className="actions"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <i
-                        className="fa-solid fa-ellipsis-vertical"
-                        onClick={() =>
-                          setOpenMenuId(
-                            openMenuId === student.id ? null : student.id,
-                          )
-                        }
-                      ></i>
-
-                      {openMenuId === student.id && (
-                        <div className="student-dropdown">
-                          {/* DETAILS */}
-
-                          <button
-                            onClick={() => {
-                              setSelectedStudent(student);
-
-                              setShowDetails(true);
-                              setOpenMenuId(null);
-                            }}
-                          >
-                            <i className="fa-solid fa-eye"></i> View Details
-                          </button>
-
-                          {/* FACE */}
-
-                          <button
-                            onClick={() => {
-                              setSelectedStudent(student);
-
-                              setShowFaceRegister(true);
-
-                              setOpenMenuId(null);
-                            }}
-                          >
-                            <i className="fa-solid fa-camera"></i>{" "}
-                            {faceRegistered ? "Update Face" : "Register Face"}
-                          </button>
-
-                          {/* DELETE */}
-
-                          <button
-                            className="danger"
-                            onClick={() => handleDeleteStudent(student.id)}
-                          >
-                            <i className="fa-solid fa-trash"></i> Remove
-                          </button>
-                        </div>
-                      )}
-                    </span>
+            ) : (
+              <div
+                className="premium-attendance-table tw-overflow-x-auto"
+                role="region"
+                aria-label="Student roster"
+                tabIndex={0}
+              >
+                <div
+                  role="table"
+                  aria-label={`Students enrolled in ${activeSubject?.name || "this subject"}`}
+                >
+                  <div
+                    role="row"
+                    className="attendance-table-header tw-min-w-[760px] tw-grid-cols-[minmax(250px,1.7fr)_minmax(150px,0.9fr)_minmax(150px,0.9fr)_minmax(130px,0.8fr)]"
+                  >
+                    {[
+                      "Student",
+                      "Roll number",
+                      "Subject attendance",
+                      "Details",
+                    ].map((heading) => (
+                      <div key={heading} role="columnheader">
+                        {heading}
+                      </div>
+                    ))}
                   </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* ADD STUDENT MODAL */}
-
-      <StudentModal
-        isOpen={isStudentModalOpen}
-        onClose={() => setIsStudentModalOpen(false)}
-        onSubmit={handleAddStudent}
-      />
-
-      {/* DETAILS MODAL */}
-
+                  <div role="rowgroup" className="attendance-table-body">
+                    {students.map((student) => {
+                      const attendance = Math.min(
+                        100,
+                        Math.max(0, Number(student.attendance) || 0),
+                      );
+                      const initials =
+                        student.name
+                          ?.split(/\s+/)
+                          .map((part) => part[0])
+                          .slice(0, 2)
+                          .join("") || "?";
+                      return (
+                        <div
+                          key={student.id}
+                          role="row"
+                          className="attendance-table-row tw-min-w-[760px] tw-grid-cols-[minmax(250px,1.7fr)_minmax(150px,0.9fr)_minmax(150px,0.9fr)_minmax(130px,0.8fr)]"
+                        >
+                          <div role="cell" className="table-student">
+                            <div
+                              className="table-avatar-wrap"
+                              aria-hidden="true"
+                            >
+                              <span className="table-student-avatar tw-flex tw-items-center tw-justify-center tw-text-sm tw-font-bold tw-text-violet-700">
+                                {initials}
+                              </span>
+                              {student.avatar && (
+                                <img
+                                  src={student.avatar}
+                                  alt=""
+                                  className="table-student-avatar tw-absolute tw-inset-0"
+                                  onError={(event) =>
+                                    event.currentTarget.classList.add(
+                                      "tw-hidden",
+                                    )
+                                  }
+                                />
+                              )}
+                            </div>
+                            <div className="table-student-details">
+                              <div className="table-student-name">
+                                {student.name}
+                              </div>
+                              <div className="table-student-roll">
+                                {student.roll || "—"}
+                              </div>
+                            </div>
+                          </div>
+                          <div
+                            role="cell"
+                            className="tw-text-sm tw-text-slate-500 tw-tabular-nums"
+                          >
+                            {student.roll || "—"}
+                          </div>
+                          <div role="cell">
+                            <span className="table-subject-percentage">
+                              {attendance}%
+                            </span>
+                          </div>
+                          <div role="cell">
+                            <button
+                              type="button"
+                              className="tw-inline-flex tw-min-h-11 tw-items-center tw-gap-2 tw-rounded-lg tw-border tw-border-solid tw-border-violet-200 tw-bg-white tw-px-3 tw-py-2 tw-text-sm tw-font-semibold tw-text-violet-700 tw-transition-colors hover:tw-border-violet-300 hover:tw-bg-violet-50 focus-visible:tw-outline-violet-600"
+                              onClick={() => setSelectedStudent(student)}
+                            >
+                              View
+                              <span className="tw-sr-only">
+                                {" "}
+                                {student.name}
+                              </span>
+                              <ArrowUpRight size={16} aria-hidden="true" />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        </section>
+      )}
       <StudentDetailsModal
-        isOpen={showDetails}
+        isOpen={Boolean(selectedStudent)}
         student={selectedStudent}
-        onClose={() => setShowDetails(false)}
-      />
-
-      {/* FACE REGISTRATION */}
-
-      <FaceRegisterModal
-        isOpen={showFaceRegister}
-        student={selectedStudent}
-        onClose={() => setShowFaceRegister(false)}
-        onSuccess={async (payload) => {
-          if (!payload?.studentId) {
-            return;
-          }
-
-          setStudents((prev) =>
-            prev.map((student) =>
-              String(student.id) === String(payload.studentId)
-                ? {
-                    ...student,
-                    faceRegistered: true,
-                    avatar: payload.avatar || student.avatar,
-                  }
-                : student,
-            ),
-          );
-
-          setSelectedStudent((prev) =>
-            prev && String(prev.id) === String(payload.studentId)
-              ? {
-                  ...prev,
-                  faceRegistered: true,
-                  avatar: payload.avatar || prev.avatar,
-                }
-              : prev,
-          );
-
-          await fetchStudents();
-
-          showAlert?.("Success", "Face registered successfully!", "success");
-        }}
+        onClose={() => setSelectedStudent(null)}
       />
     </div>
   );
-};
-
-export default Students;
+}

@@ -1,3 +1,4 @@
+import { readStoredJson } from "../../utils/session";
 import { useState, useEffect, useContext } from "react";
 import { Navigate, Outlet, useParams } from "react-router-dom";
 
@@ -27,9 +28,11 @@ const Layout = () => {
 
   const { fetchSubjectById } = useContext(SubjectContext);
 
-  const storedUser = JSON.parse(localStorage.getItem("user") || "null");
+  const storedUser = readStoredJson("user");
 
   const role = storedUser?.role;
+  const storedUserId = storedUser?.id;
+  const signedIn = Boolean(storedUser);
 
   // ---------------------------------------------------------
   // LOAD + VALIDATE ACTIVE SUBJECT
@@ -47,7 +50,7 @@ const Layout = () => {
      *
      * Authentication redirect is handled below.
      */
-    if (!storedUser) {
+    if (!signedIn) {
       return;
     }
 
@@ -55,7 +58,7 @@ const Layout = () => {
      * If the URL belongs to another user, do not make a
      * subject request for it.
      */
-    if (userId && String(userId) !== String(storedUser.id)) {
+    if (userId && String(userId) !== String(storedUserId)) {
       return;
     }
 
@@ -132,7 +135,7 @@ const Layout = () => {
     return () => {
       cancelled = true;
     };
-  }, [subjectId, userId, role, storedUser?.id, fetchSubjectById]);
+  }, [subjectId, userId, role, signedIn, storedUserId, fetchSubjectById]);
 
   // ---------------------------------------------------------
   // AUTHENTICATION
@@ -193,10 +196,10 @@ const Layout = () => {
           {/* MAIN CONTENT */}
 
           <main
-  className={`flex-grow-1 p-4 app-main ${
-    sidebarOpen ? "sidebar-visible" : "sidebar-hidden"
-  }`}
->
+            className={`flex-grow-1 p-4 app-main ${
+              sidebarOpen ? "sidebar-visible" : "sidebar-hidden"
+            }`}
+          >
             {/* NO SUBJECT SELECTED */}
 
             {!subjectId ? (

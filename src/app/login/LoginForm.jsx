@@ -1,89 +1,90 @@
-import { useState, useContext } from "react";
-import AlertContext from "../../context/alert/AlertContext";
+import { useState } from "react";
 import "./Auth.css";
 
-const LoginForm = ({ switchToSignup }) => {
-  const { showAlert } = useContext(AlertContext);
-
-  const [form, setForm] = useState({
-    email: "",
-    password: "",
-  });
-
-  const handleChange = (e) => {
-    setForm({ ...form, [e.target.name]: e.target.value });
-  };
-
-  const handleLogin = async (e) => {
-    e.preventDefault();
-
+const LoginForm = () => {
+  const [form, setForm] = useState({ email: "", password: "" });
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const handleLogin = async (event) => {
+    event.preventDefault();
+    if (loading) return;
+    setLoading(true);
+    setError("");
     try {
-      const res = await fetch(
+      const response = await fetch(
         `${process.env.REACT_APP_BACKEND_URL}api/auth/login`,
         {
           method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify(form),
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            email: form.email.trim(),
+            password: form.password,
+          }),
         },
       );
-
-      const data = await res.json();
-
-      if (!res.ok) throw new Error(data.error);
-
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Unable to sign in");
       localStorage.setItem("token", data.token);
       localStorage.setItem("user", JSON.stringify(data.user));
-
-      showAlert("Logged In", "Successfully logged in", "success");
-
       window.location.href = `/${data.user.id}`;
-    } catch (err) {
-      showAlert("Error", err.message, "danger");
+    } catch (error) {
+      setError(error.message || "Unable to connect to the server");
+    } finally {
+      setLoading(false);
     }
   };
-
   return (
-  <form className="premium-auth-form" onSubmit={handleLogin}>
-    <h2>Welcome Back</h2>
-
-    <p>Login to continue</p>
-
-    <input
-      type="email"
-      name="email"
-      placeholder="Email Address"
-      value={form.email}
-      onChange={handleChange}
-      required
-    />
-
-    <input
-      type="password"
-      name="password"
-      placeholder="Password"
-      value={form.password}
-      onChange={handleChange}
-      required
-    />
-
-    <button
-      type="submit"
-      className="auth-submit-btn"
+    <form
+      className="premium-auth-form"
+      onSubmit={handleLogin}
+      aria-busy={loading}
     >
-      Login
-    </button>
-
-    <div className="auth-switch">
-      New here?
-
-      <span onClick={switchToSignup}>
-        Create Account
-      </span>
-    </div>
-  </form>
-);
+      <h2>Welcome Back</h2>
+      <p>Use the account provided by your administrator.</p>
+      <label
+        className="tw-mb-2 tw-block tw-text-sm tw-font-semibold tw-text-slate-700"
+        htmlFor="login-email"
+      >
+        Email address
+      </label>
+      <input
+        id="login-email"
+        className="tw-bg-white tw-text-slate-900 placeholder:tw-text-slate-400"
+        placeholder="you@example.com"
+        type="email"
+        autoComplete="username"
+        value={form.email}
+        onChange={(event) => setForm({ ...form, email: event.target.value })}
+        required
+      />
+      <label
+        className="tw-mb-2 tw-block tw-text-sm tw-font-semibold tw-text-slate-700"
+        htmlFor="login-password"
+      >
+        Password
+      </label>
+      <input
+        id="login-password"
+        className="tw-bg-white tw-text-slate-900 placeholder:tw-text-slate-400"
+        placeholder="Enter your password"
+        type="password"
+        autoComplete="current-password"
+        value={form.password}
+        onChange={(event) => setForm({ ...form, password: event.target.value })}
+        required
+      />
+      {error && (
+        <p role="alert" className="text-danger">
+          {error}
+        </p>
+      )}
+      <button type="submit" className="auth-submit-btn" disabled={loading}>
+        {loading ? "Signing in..." : "Login"}
+      </button>
+      <p className="auth-switch">
+        Signup is closed. Contact your administrator for access.
+      </p>
+    </form>
+  );
 };
-
 export default LoginForm;

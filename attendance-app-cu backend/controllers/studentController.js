@@ -1,7 +1,4 @@
 const db = require("../config/db");
-const bcrypt = require("bcryptjs");
-
-const TEACHER_CREATED_STUDENT_PASSWORD = "12345678";
 
 const ensureSubjectExists = async (subjectId) => {
   const result = await db.query(
@@ -152,10 +149,14 @@ exports.getStudentsBySubject = async (req, res) => {
     const formatted = rows.map((student) => ({
       id: student.student_id,
       name: student.name,
-      email: student.email,
+      ...(req.user.role === "teacher"
+        ? {
+            email: student.email,
+            department: student.department,
+            institution: student.institution,
+          }
+        : {}),
       roll: student.roll_no,
-      department: student.department,
-      institution: student.institution,
       avatar: student.avatar,
       subjectId,
       teacher: student.teacher_name,

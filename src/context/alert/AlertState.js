@@ -1,10 +1,10 @@
-import React, { useState } from "react";
+import React, { useState, useCallback } from "react";
 import AlertContext from "./AlertContext";
 
 const AlertState = (props) => {
   const [alert, setAlert] = useState(null);
 
-  const showAlert = (use, message, type) => {
+  const showAlert = useCallback((use, message, type) => {
     setAlert({
       msg: message,
       type: type,
@@ -14,7 +14,7 @@ const AlertState = (props) => {
     setTimeout(() => {
       setAlert(null);
     }, 1500);
-  };
+  }, []);
 
   return (
     <AlertContext.Provider value={{ alert, showAlert }}>

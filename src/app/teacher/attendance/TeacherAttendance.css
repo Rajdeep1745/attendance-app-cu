@@ -1,6 +1,5 @@
 @import "../../../components/premiumDatePicker/PremiumDatePicker.css";
 
-
 /* =========================================================
    PAGE
 ========================================================= */
@@ -9,7 +8,6 @@
   font-size: 16px;
   color: #111827;
 }
-
 
 /* =========================================================
    HEADINGS
@@ -26,7 +24,6 @@
   color: #6b7280;
 }
 
-
 /* =========================================================
    SHARED CARDS
 ========================================================= */
@@ -39,8 +36,7 @@
 
   backdrop-filter: blur(14px);
 
-  box-shadow:
-    0 18px 40px rgba(15, 23, 42, 0.07);
+  box-shadow: 0 18px 40px rgba(15, 23, 42, 0.07);
 
   transition:
     transform 0.25s ease,
@@ -50,14 +46,12 @@
 .attendance-card:hover {
   transform: translateY(-2px);
 
-  box-shadow:
-    0 26px 52px rgba(15, 23, 42, 0.1);
+  box-shadow: 0 26px 52px rgba(15, 23, 42, 0.1);
 }
 
 .attendance-card .card-body {
   height: 100%;
 }
-
 
 /* =========================================================
    ANALYTICS SUMMARY
@@ -78,12 +72,7 @@
       rgba(99, 102, 241, 0.05),
       transparent 40%
     ),
-    linear-gradient(
-      135deg,
-      #ffffff 0%,
-      #faf7ff 55%,
-      #f8fafc 100%
-    );
+    linear-gradient(135deg, #ffffff 0%, #faf7ff 55%, #f8fafc 100%);
 }
 
 .subject-summary::before {
@@ -95,12 +84,7 @@
 
   width: 5px;
 
-  background:
-    linear-gradient(
-      180deg,
-      #7c3aed,
-      #8b5cf6
-    );
+  background: linear-gradient(180deg, #7c3aed, #8b5cf6);
 }
 
 .subject-summary .card-body {
@@ -164,12 +148,7 @@
 
   line-height: 0.95;
 
-  background:
-    linear-gradient(
-      135deg,
-      #111827,
-      #4f46e5
-    );
+  background: linear-gradient(135deg, #111827, #4f46e5);
 
   background-clip: text;
 
@@ -177,7 +156,6 @@
 
   -webkit-text-fill-color: transparent;
 }
-
 
 /* =========================================================
    PROGRESS
@@ -212,17 +190,10 @@
 
   border-radius: inherit;
 
-  background:
-    linear-gradient(
-      90deg,
-      #7c3aed,
-      #8b5cf6
-    );
+  background: linear-gradient(90deg, #7c3aed, #8b5cf6);
 
-  transition:
-    width 0.4s ease;
+  transition: width 0.4s ease;
 }
-
 
 /* =========================================================
    STAT BOXES
@@ -237,41 +208,25 @@
 
   border-radius: 18px;
 
-  background:
-    linear-gradient(
-      180deg,
-      rgba(255, 255, 255, 0.96),
-      rgba(248, 250, 252, 0.95)
-    );
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.96),
+    rgba(248, 250, 252, 0.95)
+  );
 
-  border:
-    1px solid rgba(
-      226,
-      232,
-      240,
-      0.9
-    );
+  border: 1px solid rgba(226, 232, 240, 0.9);
 
-  box-shadow:
-    0 10px 24px rgba(
-      15,
-      23,
-      42,
-      0.04
-    );
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.04);
 
-  transition:
-    0.25s ease;
+  transition: 0.25s ease;
 }
 
 .stat-box:hover {
-  transform:
-    translateY(-3px);
+  transform: translateY(-3px);
 }
 
 .stat-box h4 {
-  margin:
-    8px 0;
+  margin: 8px 0;
 
   font-size: 28px;
 
@@ -294,7 +249,6 @@
   color: #dc3545;
 }
 
-
 /* =========================================================
    STUDENT SECTION
 ========================================================= */
@@ -306,7 +260,6 @@
 .attendance-students-card .card-body {
   padding: 24px;
 }
-
 
 /* =========================================================
    STUDENTS HEADER
@@ -353,17 +306,11 @@
 
   border-radius: 999px;
 
-  background:
-    linear-gradient(
-      90deg,
-      #6d28d9,
-      #8b5cf6
-    );
+  background: linear-gradient(90deg, #6d28d9, #8b5cf6);
 }
 
 .students-subtitle {
-  margin:
-    13px 0 0;
+  margin: 13px 0 0;
 
   color: #94a3b8;
 
@@ -371,8 +318,7 @@
 }
 
 .students-count {
-  padding:
-    11px 18px;
+  padding: 11px 18px;
 
   border-radius: 999px;
 
@@ -384,22 +330,16 @@
 
   white-space: nowrap;
 
-  background:
-    linear-gradient(
-      135deg,
-      rgba(124, 58, 237, 0.1),
-      rgba(139, 92, 246, 0.07)
-    );
+  background: linear-gradient(
+    135deg,
+    rgba(124, 58, 237, 0.1),
+    rgba(139, 92, 246, 0.07)
+  );
 
-  border:
-    1px solid
-    rgba(124, 58, 237, 0.14);
+  border: 1px solid rgba(124, 58, 237, 0.14);
 
-  box-shadow:
-    0 8px 18px
-    rgba(124, 58, 237, 0.07);
+  box-shadow: 0 8px 18px rgba(124, 58, 237, 0.07);
 }
-
 
 /* =========================================================
    PREMIUM ATTENDANCE TABLE
@@ -412,18 +352,12 @@
 
   border-radius: 20px;
 
-  border:
-    1px solid
-    rgba(226, 232, 240, 0.95);
+  border: 1px solid rgba(226, 232, 240, 0.95);
 
-  background:
-    rgba(255, 255, 255, 0.98);
+  background: rgba(255, 255, 255, 0.98);
 
-  box-shadow:
-    0 14px 35px
-    rgba(15, 23, 42, 0.045);
+  box-shadow: 0 14px 35px rgba(15, 23, 42, 0.045);
 }
-
 
 /* =========================================================
    TABLE HEADER
@@ -443,7 +377,6 @@
   align-items: center;
 }
 
-
 /* =========================================================
    TABLE HEADER
 ========================================================= */
@@ -451,19 +384,11 @@
 .attendance-table-header {
   min-height: 58px;
 
-  padding:
-    0 22px;
+  padding: 0 22px;
 
-  background:
-    linear-gradient(
-      135deg,
-      #faf7ff,
-      #f8fafc
-    );
+  background: linear-gradient(135deg, #faf7ff, #f8fafc);
 
-  border-bottom:
-    1px solid
-    rgba(226, 232, 240, 0.9);
+  border-bottom: 1px solid rgba(226, 232, 240, 0.9);
 }
 
 .attendance-table-header > div {
@@ -478,7 +403,6 @@
   text-transform: uppercase;
 }
 
-
 /* =========================================================
    TABLE BODY
 ========================================================= */
@@ -486,7 +410,6 @@
 .attendance-table-body {
   background: #ffffff;
 }
-
 
 /* =========================================================
    TABLE ROW
@@ -497,12 +420,9 @@
 
   min-height: 88px;
 
-  padding:
-    0 22px;
+  padding: 0 22px;
 
-  border-bottom:
-    1px solid
-    rgba(226, 232, 240, 0.72);
+  border-bottom: 1px solid rgba(226, 232, 240, 0.72);
 
   transition:
     background 0.22s ease,
@@ -517,36 +437,30 @@
 .attendance-table-row:hover {
   z-index: 2;
 
-  background:
-    linear-gradient(
-      90deg,
-      rgba(124, 58, 237, 0.025),
-      rgba(248, 250, 252, 0.8)
-    );
+  background: linear-gradient(
+    90deg,
+    rgba(124, 58, 237, 0.025),
+    rgba(248, 250, 252, 0.8)
+  );
 
-  box-shadow:
-    inset 3px 0 0 #8b5cf6;
+  box-shadow: inset 3px 0 0 #8b5cf6;
 }
-
 
 /* =========================================================
    WARNING ROW
 ========================================================= */
 
 .attendance-table-row-warning {
-  background:
-    linear-gradient(
-      90deg,
-      rgba(245, 158, 11, 0.018),
-      transparent 45%
-    );
+  background: linear-gradient(
+    90deg,
+    rgba(245, 158, 11, 0.018),
+    transparent 45%
+  );
 }
 
 .attendance-table-row-warning:hover {
-  box-shadow:
-    inset 3px 0 0 #f59e0b;
+  box-shadow: inset 3px 0 0 #f59e0b;
 }
-
 
 /* =========================================================
    STUDENT COLUMN
@@ -581,29 +495,22 @@
 
   border-radius: 50%;
 
-  border:
-    2px solid #ffffff;
+  border: 2px solid #ffffff;
 
   background: #f1f5f9;
 
-  box-shadow:
-    0 7px 18px
-    rgba(15, 23, 42, 0.12);
+  box-shadow: 0 7px 18px rgba(15, 23, 42, 0.12);
 
   transition:
     transform 0.25s ease,
     box-shadow 0.25s ease;
 }
 
-.attendance-table-row:hover
-.table-student-avatar {
+.attendance-table-row:hover .table-student-avatar {
   transform: scale(1.06);
 
-  box-shadow:
-    0 9px 22px
-    rgba(124, 58, 237, 0.17);
+  box-shadow: 0 9px 22px rgba(124, 58, 237, 0.17);
 }
-
 
 /* =========================================================
    WARNING DOT
@@ -630,25 +537,16 @@
 
   color: #ffffff;
 
-  background:
-    linear-gradient(
-      135deg,
-      #f59e0b,
-      #d97706
-    );
+  background: linear-gradient(135deg, #f59e0b, #d97706);
 
-  border:
-    2px solid #ffffff;
+  border: 2px solid #ffffff;
 
   font-size: 10px;
 
   font-weight: 900;
 
-  box-shadow:
-    0 4px 10px
-    rgba(217, 119, 6, 0.28);
+  box-shadow: 0 4px 10px rgba(217, 119, 6, 0.28);
 }
-
 
 /* =========================================================
    STUDENT NAME / ROLL
@@ -684,7 +582,6 @@
   font-weight: 550;
 }
 
-
 /* =========================================================
    OVERALL PERCENTAGE
 ========================================================= */
@@ -709,7 +606,6 @@
   color: #b45309;
 }
 
-
 /* =========================================================
    SUBJECT PERCENTAGE
 ========================================================= */
@@ -726,7 +622,6 @@
   color: #6d28d9;
 }
 
-
 /* =========================================================
    THRESHOLD WARNING
 ========================================================= */
@@ -741,38 +636,30 @@
 
   min-height: 42px;
 
-  padding:
-    7px 12px;
+  padding: 7px 12px;
 
   border-radius: 13px;
 }
 
 .table-warning-status {
-  background:
-    linear-gradient(
-      135deg,
-      rgba(245, 158, 11, 0.11),
-      rgba(251, 191, 36, 0.055)
-    );
+  background: linear-gradient(
+    135deg,
+    rgba(245, 158, 11, 0.11),
+    rgba(251, 191, 36, 0.055)
+  );
 
-  border:
-    1px solid
-    rgba(245, 158, 11, 0.18);
+  border: 1px solid rgba(245, 158, 11, 0.18);
 }
 
 .table-safe-status {
-  background:
-    linear-gradient(
-      135deg,
-      rgba(34, 197, 94, 0.08),
-      rgba(74, 222, 128, 0.035)
-    );
+  background: linear-gradient(
+    135deg,
+    rgba(34, 197, 94, 0.08),
+    rgba(74, 222, 128, 0.035)
+  );
 
-  border:
-    1px solid
-    rgba(34, 197, 94, 0.14);
+  border: 1px solid rgba(34, 197, 94, 0.14);
 }
-
 
 /* =========================================================
    WARNING ICON
@@ -802,17 +689,14 @@
 .table-warning-icon {
   color: #d97706;
 
-  background:
-    rgba(245, 158, 11, 0.14);
+  background: rgba(245, 158, 11, 0.14);
 }
 
 .table-safe-icon {
   color: #15803d;
 
-  background:
-    rgba(34, 197, 94, 0.12);
+  background: rgba(34, 197, 94, 0.12);
 }
-
 
 /* =========================================================
    WARNING TEXT
@@ -856,7 +740,6 @@
   color: #15803d;
 }
 
-
 /* =========================================================
    SELECTED DATE STATUS
 ========================================================= */
@@ -872,8 +755,7 @@
 
   min-width: 100px;
 
-  padding:
-    9px 13px;
+  padding: 9px 13px;
 
   border-radius: 999px;
 
@@ -896,70 +778,44 @@
   background: currentColor;
 }
 
-
 /* Present */
 
 .table-date-present {
   color: #166534;
 
-  background:
-    linear-gradient(
-      135deg,
-      #dcfce7,
-      #bbf7d0
-    );
+  background: linear-gradient(135deg, #dcfce7, #bbf7d0);
 }
-
 
 /* Absent */
 
 .table-date-absent {
   color: #991b1b;
 
-  background:
-    linear-gradient(
-      135deg,
-      #fee2e2,
-      #fecaca
-    );
+  background: linear-gradient(135deg, #fee2e2, #fecaca);
 }
-
 
 /* No class */
 
 .table-date-no-class {
   color: #475569;
 
-  background:
-    linear-gradient(
-      135deg,
-      #e2e8f0,
-      #cbd5e1
-    );
+  background: linear-gradient(135deg, #e2e8f0, #cbd5e1);
 }
-
 
 /* =========================================================
    EMPTY STATE
 ========================================================= */
 
 .attendance-empty-state {
-  padding:
-    45px 20px;
+  padding: 45px 20px;
 
   text-align: center;
 
   border-radius: 18px;
 
-  background:
-    linear-gradient(
-      135deg,
-      #fafafa,
-      #f8fafc
-    );
+  background: linear-gradient(135deg, #fafafa, #f8fafc);
 
-  border:
-    1px dashed #dbe1ea;
+  border: 1px dashed #dbe1ea;
 }
 
 .attendance-empty-icon {
@@ -967,8 +823,7 @@
 
   height: 48px;
 
-  margin:
-    0 auto 12px;
+  margin: 0 auto 12px;
 
   display: flex;
 
@@ -978,8 +833,7 @@
 
   border-radius: 50%;
 
-  background:
-    rgba(124, 58, 237, 0.08);
+  background: rgba(124, 58, 237, 0.08);
 
   color: #7c3aed;
 
@@ -1002,13 +856,11 @@
   font-size: 13px;
 }
 
-
 /* =========================================================
    TABLET
 ========================================================= */
 
 @media (max-width: 1100px) {
-
   .attendance-table-header,
   .attendance-table-row {
     grid-template-columns:
@@ -1025,19 +877,15 @@
 
   .table-warning-status,
   .table-safe-status {
-    padding:
-      6px 9px;
+    padding: 6px 9px;
   }
-
 }
-
 
 /* =========================================================
    MOBILE
 ========================================================= */
 
 @media (max-width: 768px) {
-
   .premium-attendance-table {
     border-radius: 16px;
 
@@ -1057,33 +905,53 @@
     min-height: 82px;
   }
 
-  .attendance-students-card
-  .card-body {
+  .attendance-students-card .card-body {
     padding: 16px;
   }
 
   .students-header {
     align-items: flex-start;
   }
-
 }
-
 
 /* =========================================================
    SMALL MOBILE
 ========================================================= */
 
 @media (max-width: 480px) {
-
   .students-title {
     font-size: 21px;
   }
 
   .students-count {
-    padding:
-      9px 12px;
+    padding: 9px 12px;
 
     font-size: 12px;
   }
+}
+/* Center the third-party calendar's intrinsic-width month within its card. */
+.attendance-page-calendar .rdp-root {
+  --rdp-day-width: 44px;
+  --rdp-day-height: 44px;
+  margin-inline: auto;
+  width: fit-content;
+  max-width: 100%;
+}
 
+.attendance-page-calendar .rdp-months {
+  margin-inline: auto;
+}
+
+@media (max-width: 575px) {
+  .attendance-page-calendar .rdp-root {
+    --rdp-day-width: 34px;
+    --rdp-day-height: 40px;
+    --rdp-day_button-width: 32px;
+    --rdp-day_button-height: 36px;
+  }
+}
+
+.attendance-page-calendar .rdp-day_button {
+  width: var(--rdp-day_button-width, 42px);
+  height: var(--rdp-day_button-height, 42px);
 }

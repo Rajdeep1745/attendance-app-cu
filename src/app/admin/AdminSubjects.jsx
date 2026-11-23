@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useState } from "react";
 import AlertContext from "../../context/alert/AlertContext";
 import ConfirmModal from "../../components/confirm/ConfirmModal";
 
@@ -29,7 +29,9 @@ const AdminSubjects = () => {
   const [subjectPendingDelete, setSubjectPendingDelete] = useState(null);
   const { showAlert } = useContext(AlertContext);
   const programmeOptions = academicProgrammes.map((item) => item.program);
-  const semesterOptions = academicProgrammes.find((item) => item.program === subjectForm.program)?.semesters || [];
+  const semesterOptions =
+    academicProgrammes.find((item) => item.program === subjectForm.program)
+      ?.semesters || [];
 
   const [studentsModal, setStudentsModal] = useState(null);
 
@@ -43,7 +45,7 @@ const AdminSubjects = () => {
   // LOAD SUBJECTS + TEACHERS
   // =======================================================
 
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     try {
       setLoading(true);
       setError("");
@@ -78,9 +80,14 @@ const AdminSubjects = () => {
 
       setTeachers(teachersData.teachers || []);
 
-      const academicRes = await fetch(`${process.env.REACT_APP_BACKEND_URL}api/academic/options`);
+      const academicRes = await fetch(
+        `${process.env.REACT_APP_BACKEND_URL}api/academic/options`,
+      );
       const academicData = await academicRes.json();
-      if (!academicRes.ok) throw new Error(academicData.error || "Failed to load academic options");
+      if (!academicRes.ok)
+        throw new Error(
+          academicData.error || "Failed to load academic options",
+        );
       setAcademicProgrammes(academicData.programmes || []);
     } catch (err) {
       console.error(err);
@@ -88,11 +95,11 @@ const AdminSubjects = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [adminToken]);
 
   useEffect(() => {
     loadData();
-  }, []);
+  }, [loadData]);
 
   // =======================================================
   // FILTER OPTIONS
@@ -813,7 +820,7 @@ const AdminSubjectStudentsModal = ({
 
   const [savingStudent, setSavingStudent] = useState(null);
 
-  const loadStudents = async () => {
+  const loadStudents = useCallback(async () => {
     try {
       setLoading(true);
       setError("");
@@ -839,11 +846,11 @@ const AdminSubjectStudentsModal = ({
     } finally {
       setLoading(false);
     }
-  };
+  }, [adminToken, subject.subject_id]);
 
   useEffect(() => {
     loadStudents();
-  }, [subject.subject_id]);
+  }, [loadStudents]);
 
   // =======================================================
   // TOGGLE ENROLLMENT

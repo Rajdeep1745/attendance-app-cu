@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 const AdminDashboard = () => {
   const [stats, setStats] = useState({
@@ -11,24 +11,27 @@ const AdminDashboard = () => {
 
   const adminToken = localStorage.getItem("adminToken");
 
-  const fetchCount = async (endpoint, key) => {
-    const res = await fetch(
-      `${process.env.REACT_APP_BACKEND_URL}api/admin/${endpoint}`,
-      {
-        headers: {
-          Authorization: `Bearer ${adminToken}`,
+  const fetchCount = useCallback(
+    async (endpoint, key) => {
+      const res = await fetch(
+        `${process.env.REACT_APP_BACKEND_URL}api/admin/${endpoint}`,
+        {
+          headers: {
+            Authorization: `Bearer ${adminToken}`,
+          },
         },
-      },
-    );
+      );
 
-    if (!res.ok) {
-      throw new Error(`Failed to fetch ${key}`);
-    }
+      if (!res.ok) {
+        throw new Error(`Failed to fetch ${key}`);
+      }
 
-    const data = await res.json();
+      const data = await res.json();
 
-    return data[key]?.length || 0;
-  };
+      return data[key]?.length || 0;
+    },
+    [adminToken],
+  );
 
   useEffect(() => {
     const loadStats = async () => {
@@ -54,7 +57,7 @@ const AdminDashboard = () => {
     };
 
     loadStats();
-  }, []);
+  }, [fetchCount]);
 
   return (
     <div className="admin-dashboard">

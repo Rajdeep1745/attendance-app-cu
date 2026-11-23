@@ -38,3 +38,5 @@ yarn-error.log*
 
 __pycache__/
 *.pyc
+
+ISSUES_REVIEW.md

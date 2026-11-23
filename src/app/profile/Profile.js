@@ -3,7 +3,6 @@ import { useNavigate } from "react-router-dom";
 import SubjectContext from "../../context/subject/SubjectContext";
 import AlertContext from "../../context/alert/AlertContext";
 import AuthContext from "../../context/auth/AuthContext";
-import FaceRegisterModal from "../../components/faceRegisterModal/FaceRegisterModal";
 import "./Profile.css";
 
 const LAST_ACTIVE_SUBJECT_ID_KEY = "lastActiveSubjectId";
@@ -25,8 +24,6 @@ const Profile = () => {
   const isTeacher = storedUser?.role === "teacher";
 
   const [activeTab, setActiveTab] = useState("profile");
-  const [showFaceRegister, setShowFaceRegister] = useState(false);
-  const [studentFaceRegistered, setStudentFaceRegistered] = useState(false);
   const [avatarUploading, setAvatarUploading] = useState(false);
   const [preferences, setPreferences] = useState({
     defaultMode: "manual",
@@ -278,10 +275,9 @@ const Profile = () => {
           role: data.role,
           avatar: data.avatar || "https://i.pravatar.cc/150",
         });
-        setStudentFaceRegistered(Boolean(data.face_registered));
         setPreferences({
-          defaultMode: data.default_mode || "manual",
-          threshold: data.default_threshold || 75,
+          defaultMode: "manual",
+          threshold: data.default_threshold ?? 75,
         });
         setUser({ ...(storedUser || {}), ...data });
       } catch (err) {
@@ -343,24 +339,6 @@ const Profile = () => {
                     onChange={handleAvatarChange}
                   />
                 </label>
-                {!isTeacher && (
-                  <>
-                    <button
-                      type="button"
-                      className="btn btn-outline-primary mt-3"
-                      onClick={() => setShowFaceRegister(true)}
-                    >
-                      <i className="fa-solid fa-camera me-2"></i>
-                      {studentFaceRegistered
-                        ? "Update Registered Face"
-                        : "Register Face"}
-                    </button>
-                    <p className="text-muted small mt-2 mb-0">
-                      Your registered face photo is also used as your profile
-                      picture across roster and attendance views.
-                    </p>
-                  </>
-                )}
               </div>
 
               <div className="form-group">
@@ -521,7 +499,6 @@ const Profile = () => {
                     }
                   >
                     <option value="manual">Manual</option>
-                    <option value="auto">Automatic</option>
                   </select>
                 </div>
               )}
@@ -591,34 +568,6 @@ const Profile = () => {
           )}
         </section>
       </div>
-
-      {!isTeacher && (
-        <FaceRegisterModal
-          isOpen={showFaceRegister}
-          onClose={() => setShowFaceRegister(false)}
-          student={{
-            id: storedUser?.student_id || "me",
-            name: profile.name || "Student",
-          }}
-          endpoint={`${process.env.REACT_APP_BACKEND_URL}api/face/students/me/register-face`}
-          title={
-            studentFaceRegistered ? "Update Registered Face" : "Register Face"
-          }
-          onSuccess={(payload) => {
-            setProfile((prev) => ({ ...prev, avatar: payload.avatar }));
-            setStudentFaceRegistered(true);
-            setUser({
-              ...(storedUser || {}),
-              avatar: payload.avatar,
-            });
-            showAlert(
-              "Updated",
-              "Face registered and profile photo updated",
-              "success",
-            );
-          }}
-        />
-      )}
     </div>
   );
 };

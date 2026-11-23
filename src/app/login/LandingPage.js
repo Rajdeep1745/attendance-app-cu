@@ -1,18 +1,13 @@
 import { useState } from "react";
 import "./Auth.css";
 import LoginForm from "./LoginForm";
-import SignupForm from "./SignupForm";
-import TeacherFeatures from "../../components/landing/TeacherFeatures";
-import StudentFeatures from "../../components/landing/StudentFeatures";
 import {
-  ScanFace,
   BookOpen,
   Users,
   BarChart3,
   UserRound,
   FileText,
   GraduationCap,
-  UserPlus,
 } from "lucide-react";
 
 export default function LandingPage() {
@@ -78,9 +73,8 @@ export default function LandingPage() {
           </h1>
 
           <p className="hero-subtitle">
-            Intelligent attendance tracking, AI-assisted teaching workflows,
-            real-time analytics, and face-recognition powered classroom
-            automation.
+            Manual classroom attendance, clear reports, and database-managed
+            subjects. Accounts are provided by your institution administrator.
           </p>
 
           <div className="hero-buttons">
@@ -91,29 +85,21 @@ export default function LandingPage() {
               <GraduationCap size={20} />
               Login
             </button>
-
-            <button
-              className="secondary-btn"
-              onClick={() => setAuthMode("signup")}
-            >
-              <UserPlus size={20} />
-              Create Account
-            </button>
           </div>
 
           <div className="hero-feature-grid">
             <div className="feature-card">
               <div className="feature-icon">
-                <ScanFace size={28} />
+                <Users size={28} />
               </div>
-              <h4>Face Recognition</h4>
+              <h4>Manual Attendance</h4>
             </div>
 
             <div className="feature-card">
               <div className="feature-icon">
                 <BookOpen size={28} />
               </div>
-              <h4>AI Teaching Plans</h4>
+              <h4>Subject Management</h4>
             </div>
 
             <div className="feature-card">
@@ -158,9 +144,6 @@ export default function LandingPage() {
         </svg>
       </section>
 
-      <TeacherFeatures />
-      <StudentFeatures />
-
       {/* DEVELOPERS */}
       <section className="developers-section">
         <h2>Meet The Developers</h2>
@@ -194,9 +177,9 @@ export default function LandingPage() {
       <footer className="landing-footer">
         <h3>Attendance App CU</h3>
 
-        <p>AI-Powered Attendance Management Platform</p>
+        <p>Classroom Attendance Management Platform</p>
 
-        <span>Built with React • Node.js • Supabase • Python • Gemini AI</span>
+        <span>Built with React, Node.js, PostgreSQL and Flutter</span>
       </footer>
 
       {/* Modal Placeholder */}
@@ -231,11 +214,7 @@ export default function LandingPage() {
             </div>
 
             <div className="auth-form-side">
-              {authMode === "login" ? (
-                <LoginForm switchToSignup={() => setAuthMode("signup")} />
-              ) : (
-                <SignupForm switchToLogin={() => setAuthMode("login")} />
-              )}
+              <LoginForm />
             </div>
           </div>
         </div>

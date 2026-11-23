@@ -1,5 +1,6 @@
 const db = require("../config/db");
 const bcrypt = require("bcryptjs");
+const { isThreshold } = require("../utils/validation");
 
 const buildInlineImageUrl = (file) =>
   `data:${file.mimetype};base64,${file.buffer.toString("base64")}`;
@@ -75,6 +76,15 @@ exports.getCurrentUser = async (req, res) => {
       );
 
       const student = studentResult.rows[0];
+      const target = await db.query(
+        `SELECT COALESCE(
+          (SELECT SUM(su.threshold)::numeric / NULLIF(COUNT(*), 0)
+           FROM student_attendances a JOIN subjects su ON su.subject_id = a.subject_id
+           WHERE a.student_id = $1),
+          (SELECT AVG(su.threshold) FROM enrollments e JOIN subjects su ON su.subject_id = e.subject_id
+           WHERE e.student_id = $1), 0) AS value`,
+        [userId],
+      );
 
       return res.json({
         ...user,
@@ -82,6 +92,7 @@ exports.getCurrentUser = async (req, res) => {
         roll_no: student?.roll_no,
         face_registered: student?.face_registered,
         attendance_percentage: student?.attendance_percentage ?? 0,
+        attendance_target: Number(target.rows[0].value),
       });
     }
 
@@ -112,6 +123,18 @@ exports.updateProfile = async (req, res) => {
     defaultThreshold,
   } = req.body;
 
+  if (
+    [name, department, institution, avatar].some(
+      (value) => value != null && typeof value !== "string",
+    ) ||
+    (name !== undefined && !name.trim()) ||
+    (defaultThreshold !== undefined && !isThreshold(defaultThreshold)) ||
+    (defaultMode !== undefined && defaultMode !== "manual")
+  ) {
+    return res
+      .status(400)
+      .json({ error: "Invalid profile fields, threshold, or attendance mode" });
+  }
   const client = await db.pool.connect();
 
   try {
@@ -322,7 +345,7 @@ exports.changePassword = async (req, res) => {
     ]);
 
     return res.json({
-      message: "Password changed successfully",
+      message: "Password changed successfully.",
     });
   } catch (err) {
     console.error("CHANGE PASSWORD ERROR:", err);

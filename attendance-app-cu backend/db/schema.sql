@@ -53,23 +53,8 @@ CREATE TABLE teachers (
 
 -- =====================================================
 -- SUBJECTS
---
--- IMPORTANT:
---
--- Subject IDs come from programmes.js.
---
--- The subject name is NOT stored here.
---
--- Example:
---
---     bt5_ml
---
--- programmes.js knows that this means:
---
---     Machine Learning
---
--- teacher_id is nullable because a subject may exist
--- before the admin assigns a teacher.
+-- Names, programmes, semesters and teacher assignment are stored in PostgreSQL.
+-- A subject can exist before an administrator assigns a teacher.
 -- =====================================================
 
 -- =====================================================
@@ -83,19 +68,12 @@ CREATE TABLE IF NOT EXISTS academic_programmes (
 
 CREATE TABLE IF NOT EXISTS academic_programme_semesters (
     program TEXT NOT NULL REFERENCES academic_programmes(program) ON DELETE CASCADE,
-    semester INTEGER NOT NULL CHECK (semester BETWEEN 1 AND 12),
+    semester INTEGER NOT NULL CHECK (semester > 0),
     PRIMARY KEY (program, semester)
 );
 
-INSERT INTO academic_programmes(program) VALUES
-    ('B.Tech'), ('M.Tech'), ('MSc'), ('MCA')
-ON CONFLICT (program) DO NOTHING;
-
-INSERT INTO academic_programme_semesters(program, semester)
-SELECT p.program, gs.semester
-FROM (VALUES ('B.Tech', 8), ('M.Tech', 4), ('MSc', 4), ('MCA', 4)) AS p(program, max_semester)
-CROSS JOIN LATERAL generate_series(1, p.max_semester) AS gs(semester)
-ON CONFLICT (program, semester) DO NOTHING;
+-- Populate academic_programmes and academic_programme_semesters in the database.
+-- No application-owned programme/semester catalogue is seeded here.
 
 CREATE TABLE subjects (
     subject_id TEXT PRIMARY KEY,
@@ -143,7 +121,7 @@ CREATE TABLE students (
     program TEXT NOT NULL,
 
     semester INTEGER NOT NULL
-        CHECK (semester BETWEEN 1 AND 8),
+        CHECK (semester > 0),
 
     face_registered BOOLEAN NOT NULL DEFAULT FALSE,
 
@@ -446,3 +424,9 @@ EXECUTE FUNCTION update_timestamp();
 -- =====================================================
 
 -- =====================================================
+
+-- New installations enforce the same DB academic options at the storage boundary.
+ALTER TABLE students ADD CONSTRAINT students_academic_option_fk
+  FOREIGN KEY (program, semester) REFERENCES academic_programme_semesters(program, semester);
+ALTER TABLE subjects ADD CONSTRAINT subjects_academic_option_fk
+  FOREIGN KEY (program, semester) REFERENCES academic_programme_semesters(program, semester);

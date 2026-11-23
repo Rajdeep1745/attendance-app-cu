@@ -1,4 +1,5 @@
 const db = require("../config/db");
+const { isThreshold } = require("../utils/validation");
 
 const formatJoinedOn = (value) => {
   if (!value) return "-";
@@ -158,8 +159,10 @@ exports.updateThreshold = async (req, res) => {
   const { threshold } = req.body;
   const teacherId = req.user.id;
 
-  if (threshold === undefined) {
-    return res.status(400).json({ error: "Threshold is required" });
+  if (!isThreshold(threshold)) {
+    return res
+      .status(400)
+      .json({ error: "Threshold must be an integer between 0 and 100" });
   }
 
   try {
@@ -197,6 +200,8 @@ exports.getStudentSubjects = async (req, res) => {
       `SELECT
           e.subject_id,
           s.name AS subject_name,
+          s.program,
+          s.semester,
           e.created_at,
           s.threshold,
           s.total_students,
@@ -217,6 +222,8 @@ exports.getStudentSubjects = async (req, res) => {
       rows.map((row) => ({
         subjectId: row.subject_id,
         name: row.subject_name || "Subject",
+        program: row.program,
+        semester: row.semester,
         threshold: row.threshold,
         totalStudents: row.total_students,
         teacher: row.teacher_name,
@@ -277,16 +284,10 @@ exports.getStudentSubjectOverview = async (req, res) => {
 
     const enrollment = rows[0];
 
-    // Subject-level average attendance
-    const avgAttendance = Number(student.attendance_percentage || 0);
+    const overallAttendance = Number(student.attendance_percentage || 0);
+    const subjectAverage = await getSubjectAverageAttendance(subjectId);
 
-    /*
-     * IMPORTANT:
-     * Use the overall attendance_percentage stored
-     * in the student's students table.
-     *
-     * Do NOT calculate this from the selected subject.
-     */
+    // Keep subject-specific attendance separate from the overall cached value.
     const myAttendanceData = await getStudentSubjectAttendance(
       studentId,
       subjectId,
@@ -308,14 +309,15 @@ exports.getStudentSubjectOverview = async (req, res) => {
       totalStudents: enrollment.total_students,
 
       // Average attendance of this subject
-      avgAttendance,
+      avgAttendance: subjectAverage,
+      subjectAverage,
 
-      // Overall attendance percentage of this student
+      // Selected subject attendance.
       myAttendance,
 
       // Also expose it explicitly if the frontend
       // wants to distinguish it from subject attendance.
-      overallAttendance: avgAttendance,
+      overallAttendance,
 
       threshold,
 

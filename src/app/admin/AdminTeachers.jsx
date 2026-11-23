@@ -1,4 +1,5 @@
-import { useContext, useEffect, useMemo, useState } from "react";
+import { downloadAccountCredentials } from "../../utils/accountCredentials";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import ConfirmModal from "../../components/confirm/ConfirmModal";
 import "./Admin.css";
 
@@ -72,8 +73,6 @@ export default function AdminTeachers() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [reviewRows, setReviewRows] = useState([]);
-  const [reviewErrors, setReviewErrors] = useState([]);
-  const [fileInputKey, setFileInputKey] = useState(0);
   const [editingTeacher, setEditingTeacher] = useState(null);
   const [addingTeacher, setAddingTeacher] = useState(false);
   const [editForm, setEditForm] = useState({
@@ -83,9 +82,12 @@ export default function AdminTeachers() {
     institution: "",
   });
   const token = localStorage.getItem("adminToken");
-  const headers = { Authorization: `Bearer ${token}` };
+  const headers = useMemo(
+    () => ({ Authorization: `Bearer ${token}` }),
+    [token],
+  );
 
-  const loadTeachers = async () => {
+  const loadTeachers = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
@@ -98,10 +100,10 @@ export default function AdminTeachers() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [headers]);
   useEffect(() => {
     loadTeachers();
-  }, []);
+  }, [loadTeachers]);
 
   const visibleTeachers = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -151,19 +153,38 @@ export default function AdminTeachers() {
             headers: { ...headers, "Content-Type": "application/json" },
             body: JSON.stringify({ teachers: [editForm] }),
           })
-        : await fetch(`${API}/teachers/${encodeURIComponent(editingTeacher.id)}`, {
-            method: "PATCH",
-            headers: { ...headers, "Content-Type": "application/json" },
-            body: JSON.stringify(editForm),
-          });
+        : await fetch(
+            `${API}/teachers/${encodeURIComponent(editingTeacher.id)}`,
+            {
+              method: "PATCH",
+              headers: { ...headers, "Content-Type": "application/json" },
+              body: JSON.stringify(editForm),
+            },
+          );
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || `Could not ${addingTeacher ? "add" : "update"} teacher.`);
-      if (addingTeacher && (data.summary?.failed || data.rows?.some((row) => row.status === "failed"))) {
-        throw new Error(data.rows?.find((row) => row.status === "failed")?.message || "Could not add teacher.");
+      if (res.ok && addingTeacher) downloadAccountCredentials(data.rows);
+      if (!res.ok)
+        throw new Error(
+          data.error ||
+            `Could not ${addingTeacher ? "add" : "update"} teacher.`,
+        );
+      if (
+        addingTeacher &&
+        (data.summary?.failed ||
+          data.rows?.some((row) => row.status === "failed"))
+      ) {
+        throw new Error(
+          data.rows?.find((row) => row.status === "failed")?.message ||
+            "Could not add teacher.",
+        );
       }
       setEditingTeacher(null);
       setAddingTeacher(false);
-      setNotice(addingTeacher ? "Teacher added successfully. Default password: 12345678." : (data.message || "Teacher updated successfully."));
+      setNotice(
+        addingTeacher
+          ? "Account saved. New-account credentials were downloaded; share them securely."
+          : data.message || "Teacher updated successfully.",
+      );
       await loadTeachers();
     } catch (e) {
       setError(e.message);
@@ -215,6 +236,7 @@ export default function AdminTeachers() {
         body: JSON.stringify({ teachers: rows }),
       });
       const data = await res.json();
+      downloadAccountCredentials(data.rows);
       if (
         data.rows?.some((r) => r.status === "failed") ||
         data.rowErrors?.length
@@ -296,7 +318,12 @@ export default function AdminTeachers() {
             onClick={() => {
               setAddingTeacher(true);
               setEditingTeacher({ id: null });
-              setEditForm({ name: "", email: "", department: "", institution: "" });
+              setEditForm({
+                name: "",
+                email: "",
+                department: "",
+                institution: "",
+              });
               setError("");
               setNotice("");
             }}
@@ -315,7 +342,6 @@ export default function AdminTeachers() {
           >
             {saving ? "Importing..." : "Import CSV"}
             <input
-              key={fileInputKey}
               type="file"
               accept=".csv,text/csv"
               hidden
@@ -415,7 +441,12 @@ export default function AdminTeachers() {
       {editingTeacher && (
         <div
           className="admin-modal-backdrop"
-          onMouseDown={() => { if (!saving) { setEditingTeacher(null); setAddingTeacher(false); } }}
+          onMouseDown={() => {
+            if (!saving) {
+              setEditingTeacher(null);
+              setAddingTeacher(false);
+            }
+          }}
         >
           <form
             className="admin-modal admin-edit-teacher-modal"
@@ -425,7 +456,11 @@ export default function AdminTeachers() {
             <div className="admin-modal-header">
               <div>
                 <h2>{addingTeacher ? "Add teacher" : "Edit teacher"}</h2>
-                <p>{addingTeacher ? "Create an individual teacher account." : "Update the teacher's profile details."}</p>
+                <p>
+                  {addingTeacher
+                    ? "Create an individual teacher account."
+                    : "Update the teacher's profile details."}
+                </p>
               </div>
               <button
                 className="admin-modal-close"
@@ -480,7 +515,10 @@ export default function AdminTeachers() {
               <button
                 className="admin-secondary-button"
                 type="button"
-                onClick={() => { setEditingTeacher(null); setAddingTeacher(false); }}
+                onClick={() => {
+                  setEditingTeacher(null);
+                  setAddingTeacher(false);
+                }}
               >
                 Cancel
               </button>
@@ -489,7 +527,11 @@ export default function AdminTeachers() {
                 type="submit"
                 disabled={saving}
               >
-                {saving ? "Saving..." : addingTeacher ? "Add teacher" : "Save changes"}
+                {saving
+                  ? "Saving..."
+                  : addingTeacher
+                    ? "Add teacher"
+                    : "Save changes"}
               </button>
             </div>
           </form>
@@ -558,7 +600,11 @@ export default function AdminTeachers() {
       <ConfirmModal
         open={Boolean(teacherPendingDelete)}
         title="Delete teacher account?"
-        message={teacherPendingDelete ? `Delete ${teacherPendingDelete.name} (${teacherPendingDelete.email})? Any assigned subjects will become unassigned. This action cannot be undone.` : ""}
+        message={
+          teacherPendingDelete
+            ? `Delete ${teacherPendingDelete.name} (${teacherPendingDelete.email})? Any assigned subjects will become unassigned. This action cannot be undone.`
+            : ""
+        }
         confirmText="Delete teacher"
         onCancel={() => setTeacherPendingDelete(null)}
         onConfirm={deleteTeacher}

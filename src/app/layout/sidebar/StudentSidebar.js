@@ -148,7 +148,9 @@ const StudentSidebar = ({ isOpen }) => {
   };
 
   return (
-    <aside className={`sidebar student-sidebar ${isOpen ? "open" : "closed"}`}>
+    <aside
+      className={`sidebar student-sidebar ${isOpen ? "open" : "closed [&.sidebar.closed]:tw-shadow-none"}`}
+    >
       <div className="sidebar-content">
         <h6 className="fw-bold mb-1">My Subjects</h6>
 

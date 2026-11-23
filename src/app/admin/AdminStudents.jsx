@@ -1,7 +1,7 @@
-import { useContext, useEffect, useMemo, useState } from "react";
+import { downloadAccountCredentials } from "../../utils/accountCredentials";
+import { useContext, useEffect, useMemo, useState, useCallback } from "react";
 import AlertContext from "../../context/alert/AlertContext";
 import ConfirmModal from "../../components/confirm/ConfirmModal";
-
 
 import "./Admin.css";
 
@@ -21,7 +21,15 @@ const AdminStudents = () => {
 
   const [editingStudent, setEditingStudent] = useState(null);
   const [addingStudent, setAddingStudent] = useState(false);
-  const [newStudent, setNewStudent] = useState({ name: "", email: "", department: "", institution: "", roll_no: "", program: "", semester: "" });
+  const [newStudent, setNewStudent] = useState({
+    name: "",
+    email: "",
+    department: "",
+    institution: "",
+    roll_no: "",
+    program: "",
+    semester: "",
+  });
   const [studentPendingDelete, setStudentPendingDelete] = useState(null);
   const [deletingStudent, setDeletingStudent] = useState(false);
 
@@ -43,7 +51,7 @@ const AdminStudents = () => {
   // LOAD STUDENTS
   // =======================================================
 
-  const loadStudents = async () => {
+  const loadStudents = useCallback(async () => {
     try {
       setLoading(true);
       setError("");
@@ -71,24 +79,32 @@ const AdminStudents = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [adminToken]);
 
   useEffect(() => {
     loadStudents();
     fetch(`${process.env.REACT_APP_BACKEND_URL}api/academic/options`)
-      .then((response) => response.json().then((data) => {
-        if (!response.ok) throw new Error(data.error || "Failed to load academic options");
-        setAcademicProgrammes(data.programmes || []);
-      }))
+      .then((response) =>
+        response.json().then((data) => {
+          if (!response.ok)
+            throw new Error(data.error || "Failed to load academic options");
+          setAcademicProgrammes(data.programmes || []);
+        }),
+      )
       .catch((error) => showAlert("Error", error.message, "danger"));
-  }, []);
+  }, [loadStudents, showAlert]);
 
   // =======================================================
   // FILTER OPTIONS
   // =======================================================
 
-  const programs = useMemo(() => academicProgrammes.map((item) => item.program), [academicProgrammes]);
-  const semestersForProgram = (program) => academicProgrammes.find((item) => item.program === program)?.semesters || [];
+  const programs = useMemo(
+    () => academicProgrammes.map((item) => item.program),
+    [academicProgrammes],
+  );
+  const semestersForProgram = (program) =>
+    academicProgrammes.find((item) => item.program === program)?.semesters ||
+    [];
 
   const filteredStudents = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -220,38 +236,78 @@ const AdminStudents = () => {
     event.preventDefault();
     setSaving(true);
     try {
-      const res = await fetch(`${process.env.REACT_APP_BACKEND_URL}api/admin/students/import`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${adminToken}` },
-        body: JSON.stringify({ students: [{ ...newStudent, semester: Number(newStudent.semester) }] }),
-      });
+      const res = await fetch(
+        `${process.env.REACT_APP_BACKEND_URL}api/admin/students/import`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${adminToken}`,
+          },
+          body: JSON.stringify({
+            students: [
+              { ...newStudent, semester: Number(newStudent.semester) },
+            ],
+          }),
+        },
+      );
       const data = await res.json();
+      downloadAccountCredentials(data.rows);
       const failed = data.rows?.find((row) => row.status === "failed");
-      if (!res.ok || failed || data.summary?.failed) throw new Error(failed?.message || data.error || "Could not add student.");
+      if (!res.ok || failed || data.summary?.failed)
+        throw new Error(
+          failed?.message || data.error || "Could not add student.",
+        );
       setAddingStudent(false);
-      setNewStudent({ name: "", email: "", department: "", institution: "", roll_no: "", program: "", semester: "" });
+      setNewStudent({
+        name: "",
+        email: "",
+        department: "",
+        institution: "",
+        roll_no: "",
+        program: "",
+        semester: "",
+      });
       await loadStudents();
-      showAlert("Student added", "Student account created successfully. Default password: 12345678.", "success");
+      showAlert(
+        "Student added",
+        "Account saved. New-account credentials were downloaded; share them securely.",
+        "success",
+      );
     } catch (err) {
       showAlert("Could not add student", err.message, "danger");
-    } finally { setSaving(false); }
+    } finally {
+      setSaving(false);
+    }
   };
 
   const deleteStudent = async () => {
     if (!studentPendingDelete) return;
     setDeletingStudent(true);
     try {
-      const res = await fetch(`${process.env.REACT_APP_BACKEND_URL}api/admin/students/${studentPendingDelete.id}`, {
-        method: "DELETE", headers: { Authorization: `Bearer ${adminToken}` },
-      });
+      const res = await fetch(
+        `${process.env.REACT_APP_BACKEND_URL}api/admin/students/${studentPendingDelete.id}`,
+        {
+          method: "DELETE",
+          headers: { Authorization: `Bearer ${adminToken}` },
+        },
+      );
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to delete student.");
-      setStudents((previous) => previous.filter((student) => student.id !== studentPendingDelete.id));
+      setStudents((previous) =>
+        previous.filter((student) => student.id !== studentPendingDelete.id),
+      );
       setStudentPendingDelete(null);
-      showAlert("Student deleted", data.message || "Student deleted successfully.", "success");
+      showAlert(
+        "Student deleted",
+        data.message || "Student deleted successfully.",
+        "success",
+      );
     } catch (err) {
       showAlert("Could not delete student", err.message, "danger");
-    } finally { setDeletingStudent(false); }
+    } finally {
+      setDeletingStudent(false);
+    }
   };
 
   // =======================================================
@@ -398,6 +454,7 @@ const AdminStudents = () => {
         },
       );
       const data = await response.json();
+      downloadAccountCredentials(data.rows);
 
       const rowErrors = Array.isArray(data.rowErrors) ? data.rowErrors : [];
       const failedRows = Array.isArray(data.rows)
@@ -426,9 +483,9 @@ const AdminStudents = () => {
                 // Fall back to email matching if the backend's row numbering differs.
                 return Boolean(
                   failure.email &&
-                  student.email &&
-                  failure.email.trim().toLowerCase() ===
-                    student.email.trim().toLowerCase(),
+                    student.email &&
+                    failure.email.trim().toLowerCase() ===
+                      student.email.trim().toLowerCase(),
                 );
               });
 
@@ -551,7 +608,11 @@ const AdminStudents = () => {
           </span>
         </div>
         <div className="admin-spreadsheet-actions">
-          <button type="button" className="admin-primary-button" onClick={() => setAddingStudent(true)}>
+          <button
+            type="button"
+            className="admin-primary-button"
+            onClick={() => setAddingStudent(true)}
+          >
             + Add student
           </button>
           <button
@@ -771,8 +832,20 @@ const AdminStudents = () => {
 
                     <td>
                       <div className="admin-spreadsheet-actions admin-student-row-actions">
-                        <button type="button" className="admin-edit-button" onClick={() => openEdit(student)}>Edit</button>
-                        <button type="button" className="admin-danger-button" onClick={() => setStudentPendingDelete(student)}>Delete</button>
+                        <button
+                          type="button"
+                          className="admin-edit-button"
+                          onClick={() => openEdit(student)}
+                        >
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          className="admin-danger-button"
+                          onClick={() => setStudentPendingDelete(student)}
+                        >
+                          Delete
+                        </button>
                       </div>
                     </td>
                   </tr>
@@ -926,27 +999,162 @@ const AdminStudents = () => {
       )}
 
       {addingStudent && (
-        <div className="admin-modal-backdrop" onMouseDown={() => !saving && setAddingStudent(false)}>
-          <form className="admin-modal admin-edit-teacher-modal admin-add-student-modal" onSubmit={addStudent} onMouseDown={(event) => event.stopPropagation()}>
-            <div className="admin-modal-header"><div><h2>Add student</h2><p>Create one student account and set their academic details.</p></div>
-              <button type="button" className="admin-modal-close" onClick={() => setAddingStudent(false)} disabled={saving}>×</button>
+        <div
+          className="admin-modal-backdrop"
+          onMouseDown={() => !saving && setAddingStudent(false)}
+        >
+          <form
+            className="admin-modal admin-edit-teacher-modal admin-add-student-modal"
+            onSubmit={addStudent}
+            onMouseDown={(event) => event.stopPropagation()}
+          >
+            <div className="admin-modal-header">
+              <div>
+                <h2>Add student</h2>
+                <p>
+                  Create one student account and set their academic details.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="admin-modal-close"
+                onClick={() => setAddingStudent(false)}
+                disabled={saving}
+              >
+                ×
+              </button>
             </div>
             <div className="admin-modal-body">
-              <label>Name<input required value={newStudent.name} onChange={(e) => setNewStudent((p) => ({ ...p, name: e.target.value }))} /></label>
-              <label>Email<input required type="email" value={newStudent.email} onChange={(e) => setNewStudent((p) => ({ ...p, email: e.target.value }))} /></label>
-              <label>Roll number<input required value={newStudent.roll_no} onChange={(e) => setNewStudent((p) => ({ ...p, roll_no: e.target.value }))} /></label>
-              <label>Programme<select required value={newStudent.program} onChange={(e) => setNewStudent((p) => ({ ...p, program: e.target.value, semester: "" }))}><option value="">Select programme</option>{programs.map((program) => <option key={program} value={program}>{program}</option>)}</select></label>
-              <label>Semester<select required value={newStudent.semester} disabled={!newStudent.program} onChange={(e) => setNewStudent((p) => ({ ...p, semester: e.target.value }))}><option value="">Select semester</option>{semestersForProgram(newStudent.program).map((semester) => <option key={semester} value={semester}>{semester}</option>)}</select></label>
-              <label>Department<input value={newStudent.department} onChange={(e) => setNewStudent((p) => ({ ...p, department: e.target.value }))} /></label>
-              <label>Institution<input value={newStudent.institution} onChange={(e) => setNewStudent((p) => ({ ...p, institution: e.target.value }))} /></label>
-              <p className="admin-form-help">New accounts use the default password: 12345678.</p>
+              <label>
+                Name
+                <input
+                  required
+                  value={newStudent.name}
+                  onChange={(e) =>
+                    setNewStudent((p) => ({ ...p, name: e.target.value }))
+                  }
+                />
+              </label>
+              <label>
+                Email
+                <input
+                  required
+                  type="email"
+                  value={newStudent.email}
+                  onChange={(e) =>
+                    setNewStudent((p) => ({ ...p, email: e.target.value }))
+                  }
+                />
+              </label>
+              <label>
+                Roll number
+                <input
+                  required
+                  value={newStudent.roll_no}
+                  onChange={(e) =>
+                    setNewStudent((p) => ({ ...p, roll_no: e.target.value }))
+                  }
+                />
+              </label>
+              <label>
+                Programme
+                <select
+                  required
+                  value={newStudent.program}
+                  onChange={(e) =>
+                    setNewStudent((p) => ({
+                      ...p,
+                      program: e.target.value,
+                      semester: "",
+                    }))
+                  }
+                >
+                  <option value="">Select programme</option>
+                  {programs.map((program) => (
+                    <option key={program} value={program}>
+                      {program}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Semester
+                <select
+                  required
+                  value={newStudent.semester}
+                  disabled={!newStudent.program}
+                  onChange={(e) =>
+                    setNewStudent((p) => ({ ...p, semester: e.target.value }))
+                  }
+                >
+                  <option value="">Select semester</option>
+                  {semestersForProgram(newStudent.program).map((semester) => (
+                    <option key={semester} value={semester}>
+                      {semester}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Department
+                <input
+                  value={newStudent.department}
+                  onChange={(e) =>
+                    setNewStudent((p) => ({ ...p, department: e.target.value }))
+                  }
+                />
+              </label>
+              <label>
+                Institution
+                <input
+                  value={newStudent.institution}
+                  onChange={(e) =>
+                    setNewStudent((p) => ({
+                      ...p,
+                      institution: e.target.value,
+                    }))
+                  }
+                />
+              </label>
+              <p className="admin-form-help">
+                New accounts use the default password 12345678; credentials are
+                downloaded after creation.
+              </p>
             </div>
-            <div className="admin-modal-footer"><button type="button" className="admin-secondary-button" onClick={() => setAddingStudent(false)} disabled={saving}>Cancel</button><button type="submit" className="admin-primary-button" disabled={saving}>{saving ? "Adding…" : "Add student"}</button></div>
+            <div className="admin-modal-footer">
+              <button
+                type="button"
+                className="admin-secondary-button"
+                onClick={() => setAddingStudent(false)}
+                disabled={saving}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="admin-primary-button"
+                disabled={saving}
+              >
+                {saving ? "Adding…" : "Add student"}
+              </button>
+            </div>
           </form>
         </div>
       )}
 
-      <ConfirmModal open={Boolean(studentPendingDelete)} title="Delete student account?" message={studentPendingDelete ? `Delete ${studentPendingDelete.name} (${studentPendingDelete.email})? This action cannot be undone.` : ""} confirmText="Delete student" onCancel={() => !deletingStudent && setStudentPendingDelete(null)} onConfirm={deleteStudent} busy={deletingStudent} />
+      <ConfirmModal
+        open={Boolean(studentPendingDelete)}
+        title="Delete student account?"
+        message={
+          studentPendingDelete
+            ? `Delete ${studentPendingDelete.name} (${studentPendingDelete.email})? This action cannot be undone.`
+            : ""
+        }
+        confirmText="Delete student"
+        onCancel={() => !deletingStudent && setStudentPendingDelete(null)}
+        onConfirm={deleteStudent}
+        busy={deletingStudent}
+      />
 
       {/* =================================================
           EDIT MODAL
@@ -1025,11 +1233,13 @@ const AdminStudents = () => {
                   <option value="">Select semester</option>
 
                   {editingStudent.program &&
-                    semestersForProgram(editingStudent.program).map((semester) => (
-                      <option key={semester} value={semester}>
-                        Semester {semester}
-                      </option>
-                    ))}
+                    semestersForProgram(editingStudent.program).map(
+                      (semester) => (
+                        <option key={semester} value={semester}>
+                          Semester {semester}
+                        </option>
+                      ),
+                    )}
                 </select>
               </div>
             </div>

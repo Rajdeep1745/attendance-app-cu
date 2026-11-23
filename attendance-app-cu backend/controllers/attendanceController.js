@@ -1,5 +1,6 @@
 const db = require("../config/db");
 const { recognizeFaces } = require("../utils/faceService");
+const { isDate } = require("../utils/validation");
 
 const ensureTeacherSubjectAccess = async (subjectId, teacherId) => {
   const result = await db.query(
@@ -245,7 +246,6 @@ exports.getAttendanceGraph = async (req, res) => {
   }
 };
 
-
 // ============================================================
 // GET DAILY ATTENDANCE FOR A SUBJECT ON A SPECIFIC DATE
 // ============================================================
@@ -255,9 +255,9 @@ exports.getDailyAttendance = async (req, res) => {
   const { date } = req.query;
   const teacherId = req.user.id;
 
-  if (!date) {
+  if (!isDate(date)) {
     return res.status(400).json({
-      error: "Date is required",
+      error: "A valid YYYY-MM-DD date is required",
     });
   }
 
@@ -266,10 +266,7 @@ exports.getDailyAttendance = async (req, res) => {
     // 1. Verify teacher owns this subject
     // --------------------------------------------------------
 
-    const hasAccess = await ensureTeacherSubjectAccess(
-      subjectId,
-      teacherId,
-    );
+    const hasAccess = await ensureTeacherSubjectAccess(subjectId, teacherId);
 
     if (!hasAccess) {
       return res.status(403).json({
@@ -392,28 +389,18 @@ exports.getDailyAttendance = async (req, res) => {
       roll: row.roll_no,
 
       // Selected subject attendance
-      subjectPercentage: Number(
-        row.subject_percentage || 0,
-      ),
+      subjectPercentage: Number(row.subject_percentage || 0),
 
       // Overall attendance across all subjects
-      overallPercentage: Number(
-        row.overall_percentage || 0,
-      ),
+      overallPercentage: Number(row.overall_percentage || 0),
 
       // Selected date
-      present:
-        row.present === null
-          ? null
-          : Boolean(row.present),
+      present: row.present === null ? null : Boolean(row.present),
     }));
 
     return res.json(formatted);
   } catch (err) {
-    console.error(
-      "GET DAILY ATTENDANCE ERROR:",
-      err,
-    );
+    console.error("GET DAILY ATTENDANCE ERROR:", err);
 
     return res.status(500).json({
       error: err.message,
@@ -474,8 +461,10 @@ exports.getStudentAttendanceByDate = async (req, res) => {
   const { date } = req.query;
   const studentId = req.user.id;
 
-  if (!date) {
-    return res.status(400).json({ error: "Date is required" });
+  if (!isDate(date)) {
+    return res
+      .status(400)
+      .json({ error: "A valid YYYY-MM-DD date is required" });
   }
 
   try {
@@ -813,203 +802,25 @@ exports.markAttendanceByFace = async (req, res) => {
   }
 };
 
-exports.overrideAttendance = async (req, res) => {
-  const { subjectId } = req.params;
-  const { date, overrides } = req.body;
-  const teacherId = req.user.id;
+const { saveAttendance } = require("../services/attendanceService");
 
-  if (!date || !Array.isArray(overrides) || overrides.length === 0) {
-    return res.status(400).json({
-      error: "date and overrides[] are required",
-    });
-  }
-
+const saveHandler = (complete) => async (req, res, next) => {
   try {
-    // 1. Verify that the logged-in teacher owns this subject
-    const hasAccess = await ensureTeacherSubjectAccess(subjectId, teacherId);
-
-    if (!hasAccess) {
-      return res.status(404).json({
-        error: "Subject not found",
-      });
-    }
-
-    // 2. Make sure every student being overridden
-    //    is actually enrolled in this subject.
-    const studentIds = overrides.map((override) => override.student_id);
-
-    const { rows: enrolledStudents } = await db.query(
-      `SELECT student_id
-    FROM enrollments
-    WHERE subject_id = $1
-      AND student_id = ANY($2::uuid[])`,
-      [subjectId, studentIds],
-    );
-
-    const enrolledIds = new Set(enrolledStudents.map((row) => row.student_id));
-
-    const invalidStudentIds = studentIds.filter(
-      (studentId) => !enrolledIds.has(studentId),
-    );
-
-    if (invalidStudentIds.length > 0) {
-      return res.status(400).json({
-        error: "One or more students are not enrolled in this subject",
-        student_ids: invalidStudentIds,
-      });
-    }
-
-    // 3. Save each override.
-    for (const override of overrides) {
-      await db.query(
-        `INSERT INTO student_attendances (
-           student_id,
-           subject_id,
-           date,
-           present
-         )
-         VALUES ($1, $2, $3, $4)
-         ON CONFLICT (
-           student_id,
-           subject_id,
-           date
-         )
-         DO UPDATE SET
-           present = EXCLUDED.present`,
-        [override.student_id, subjectId, date, Boolean(override.present)],
-      );
-    }
-
-    // 4. Recalculate the subject-level attendance
-    //    for this date.
-    await recalcSubjectDate(subjectId, date);
-
-    // Recalculate overall attendance for every affected student.
-    for (const override of overrides) {
-      await recalcStudentOverallAttendance(override.student_id);
-    }
-
+    const { date, attendance, overrides } = req.body || {};
+    const percentage = await saveAttendance({
+      subjectId: req.params.subjectId,
+      teacherId: req.user.id,
+      date,
+      records: complete ? attendance : overrides,
+      complete,
+    });
     return res.json({
-      message: "Overrides saved",
-    });
-  } catch (err) {
-    console.error("OVERRIDE ATTENDANCE ERROR:", err);
-
-    return res.status(500).json({
-      error: err.message,
-    });
-  }
-};
-
-exports.markManualAttendance = async (req, res) => {
-  const { subjectId } = req.params;
-  const { date, attendance } = req.body;
-  const teacherId = req.user.id;
-
-  if (!date || !Array.isArray(attendance) || attendance.length === 0) {
-    return res.status(400).json({
-      error: "date and attendance[] are required",
-    });
-  }
-
-  try {
-    // 1. Verify that the logged-in teacher owns this subject.
-    const hasAccess = await ensureTeacherSubjectAccess(subjectId, teacherId);
-
-    if (!hasAccess) {
-      return res.status(404).json({
-        error: "Subject not found",
-      });
-    }
-
-    // 2. Get all students enrolled in this subject.
-    const { rows: enrolledStudents } = await db.query(
-      `SELECT student_id
-       FROM enrollments
-       WHERE subject_id = $1`,
-      [subjectId],
-    );
-
-    const enrolledIds = new Set(enrolledStudents.map((row) => row.student_id));
-
-    // 3. Make sure the submitted students actually
-    //    belong to this subject.
-    const submittedIds = attendance.map((row) => row.student_id);
-
-    const invalidStudentIds = submittedIds.filter(
-      (studentId) => !enrolledIds.has(studentId),
-    );
-
-    if (invalidStudentIds.length > 0) {
-      return res.status(400).json({
-        error: "One or more students are not enrolled in this subject",
-        student_ids: invalidStudentIds,
-      });
-    }
-
-    // 4. Make sure attendance has been supplied for
-    //    every enrolled student.
-    const submittedIdSet = new Set(submittedIds);
-
-    const missingStudentIds = enrolledStudents
-      .map((row) => row.student_id)
-      .filter((studentId) => !submittedIdSet.has(studentId));
-
-    if (missingStudentIds.length > 0) {
-      return res.status(400).json({
-        error: "Attendance must be provided for every enrolled student",
-        missing_student_ids: missingStudentIds,
-      });
-    }
-
-    // 5. Save attendance records.
-    for (const record of attendance) {
-      await db.query(
-        `INSERT INTO student_attendances (
-           student_id,
-           subject_id,
-           date,
-           present
-         )
-         VALUES ($1, $2, $3, $4)
-         ON CONFLICT (
-           student_id,
-           subject_id,
-           date
-         )
-         DO UPDATE SET
-           present = EXCLUDED.present`,
-        [record.student_id, subjectId, date, Boolean(record.present)],
-      );
-    }
-
-    // 6. Recalculate subject-level attendance.
-    await recalcSubjectDate(subjectId, date);
-
-    // Recalculate overall attendance for every affected student.
-    for (const record of attendance) {
-      await recalcStudentOverallAttendance(record.student_id);
-    }
-
-    // 7. Calculate the percentage from the submitted
-    //    attendance records.
-    const presentCount = attendance.filter((record) =>
-      Boolean(record.present),
-    ).length;
-
-    const totalCount = attendance.length;
-
-    const percentage = Math.round((presentCount / totalCount) * 100);
-
-    return res.json({
-      message: "Attendance saved",
+      message: complete ? "Attendance saved" : "Overrides saved",
       percentage,
     });
-  } catch (err) {
-    console.error("MARK MANUAL ATTENDANCE ERROR:", err);
-
-    return res.status(500).json({
-      error: err.message,
-    });
+  } catch (error) {
+    next(error);
   }
 };
+exports.overrideAttendance = saveHandler(false);
+exports.markManualAttendance = saveHandler(true);

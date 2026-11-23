@@ -121,7 +121,10 @@ function App() {
         </Route>
 
         {/* PROFILE */}
-        <Route path="/profile" element={<Profile />} />
+        <Route
+          path="/profile"
+          element={token ? <Profile /> : <Navigate to="/landing" replace />}
+        />
 
         {/* FALLBACK */}
         <Route path="*" element={<Navigate to={defaultPath} replace />} />

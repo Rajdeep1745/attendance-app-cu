@@ -2,11 +2,27 @@
 
 ## Start here
 
-Snapshot: **23 November 2026**, based on the local working tree, not a verified production deployment. This document gives a new chat or AI agent the system context; inspect the feature-specific files below before changing behavior. Setup commands are in [README.md](README.md). The sibling [mobile handover](../attendify_mobile/handover.md) explains the Flutter client, which shares this backend and database.
+Current policy: public signup is closed; only administrators create accounts. Manual attendance is active, one subject/date record per day. Programme/semester choices come from database tables only. Matching academic updates re-enroll students, as requested. Face-recognition code remains retained and hidden from normal entry points; its issues are deferred in [ISSUES_REVIEW.md](ISSUES_REVIEW.md).
 
-Observed web HEAD: `9c37b59` (`add password update feature`). Pre-existing user changes were deleted `src/data/programmes.js`, deleted `attendance-app-cu backend/config/programmes.js`, and modified tracked `face_service/__pycache__/recognition_worker.cpython-310.pyc`. They were preserved. Do not restore the catalogues merely because old comments mention them: web academic metadata now comes from PostgreSQL.
+Read [README.md](README.md) for setup and the sibling [mobile handover](../attendify_mobile/handover.md) for Flutter. Check git status before editing. The global test policy at C:/Users/Dell/.codex/test.md requires explicit opt-in before writing test code; the user declined new test code for this task.
 
-The previous root README and ignored `PROJECT_AI_GUIDE.md` contain outdated batch/Supabase/lecture-planning assumptions. Referenced `sample.sql`, `ATTENDANCE_APP_GUIDE.md`, student mock services, and lecture routes are absent from this snapshot. Treat this handover and active code as the current reference.
+## Changes from the original review
+
+- POST /api/auth/signup always returns 403. Login uses administrator-issued accounts only.
+- New admin-imported accounts use DEFAULT_ACCOUNT_PASSWORD (12345678 in the local configuration and code fallback), returned in the creation response and downloaded by the admin UI as a credentials CSV. Existing passwords are preserved. Share/store that download securely.
+- Password changes are optional. No forced redirect or setup restriction remains. A voluntary password change preserves current sessions; there is no token-version counter or revocation check.
+- Teacher roster is read-only; admin controls accounts/enrollments. The student's roster response excludes peer contact/department/institution fields.
+- Manual/override saves validate UUIDs, dates, real booleans and unique IDs, lock subject/student rows, and save records/aggregates transactionally through services/attendanceService.js.
+- Student deletion refreshes enrollment counts and daily aggregates in the same transaction.
+- Student subject responses now include DB program/semester. Overview separates overallAttendance from subjectAverage; avgAttendance aliases the actual subject average.
+- JSON requests are bounded at 5 MB; browser CORS uses an allowlist; authentication has bounded process-local throttling; PORT is configurable. Browser layout JSON parsing is guarded.
+- Backend startup runs pending versioned migrations transactionally before listening, skips applied versions, and fails closed on a migration error. db:migrate remains an optional manual command. The account-security fields and removal of the separate student semester cap were applied to the local DB. The app role lacks REFERENCES privileges on academic tables: their owner must run db/admin/academic_constraints.sql for existing-database composite FKs. Active controllers validate against DB options regardless; fresh bootstrap includes those FKs.
+- npm run both starts website/API only; with-face-service additionally starts Python. Recognition internals were not changed.
+
+## Website UI maintenance
+
+- Teacher dashboard/roster share `src/components/subjectUi/SubjectUi.jsx`; use prefixed `tw-` Tailwind utilities (v3, preflight disabled) alongside existing Bootstrap without resetting its global styles.
+- Login fields have explicit visible labels/text colors; authenticated pages use a neutral canvas without the previous metallic overlay; the attendance DayPicker is centered with scoped third-party overrides.
 
 ## Product and architecture
 
@@ -14,7 +30,7 @@ Smart Attendance manages academic subjects, enrollment, daily attendance, and re
 
 - Admin: manages student/teacher accounts, CSV imports/exports, subjects, teacher assignment, and enrollment.
 - Teacher: selects assigned subjects, marks manual/face attendance, corrects recognition, sees reports, registers enrolled students' faces, and changes preferences.
-- Student: views enrolled subjects, personal attendance/reports and class roster, edits profile/password, and self-registers face through the website.
+- Student: views enrolled subjects, personal attendance/reports and class roster, edits profile/password, with face registration currently hidden.
 
 ```text
 React 19 / Router 7 / CRA 5 (src/, :3000) ─┐
@@ -31,78 +47,78 @@ No active Supabase client or mobile-local recognition exists. Supabase remains a
 
 All backend paths in this document are relative to `attendance-app-cu backend/` unless otherwise stated.
 
-| Area | Files and responsibilities |
-| --- | --- |
-| Browser startup | `src/index.js`: StrictMode plus Auth/Alert/Subject providers; `src/App.js`: routes |
-| Public auth | `src/app/login/LandingPage.js` opens `LoginForm.jsx` and `SignupForm.jsx` modals; standalone `Login.js`/`Signup.js` are not routed |
-| Web state | `src/context/auth/AuthContext.js`, `subject/SubjectState.js`, `alert/AlertState.js` |
-| Layout | `src/app/layout/Layout.js`, `navbar/`, `sidebar/TeacherSidebar.js`, `sidebar/StudentSidebar.js`, `footer/` |
-| Teacher features | `src/app/teacher/{dashboard,attendance,students,reports}/` |
-| Student features | `src/app/student/{dashboard,attendance,students,reports}/`; real backend calls |
-| Admin | `src/app/admin/AdminLayout.jsx`, `AdminLogin.jsx`, `AdminDashboard.jsx`, `AdminStudents.jsx`, `AdminTeachers.jsx`, `AdminSubjects.jsx` |
-| Profile | `src/app/profile/Profile.js`: personal details, teacher avatar, password change, student face registration |
-| Attendance UI | `src/components/manualAttendance/ManualAttendancePanel.js`, `autoAttendance/AutoAttendancePanel.js` |
-| Face registration | `src/components/faceRegisterModal/FaceRegisterModal.js`, reused by roster/profile |
-| Shared UI | `components/{alert,confirm,skeletons,studentModal,studentDetailsModal,premiumDatePicker}/`; `hooks/useDelayedLoading.js` delays skeletons 140 ms by default |
-| Public assets | `public/data/*_import_template.csv`, images, manifest, `public/index.html` |
-| API startup | `server.js`: route mounts, CORS/JSON, health, API 404, errors, hardcoded port 5000 |
-| DB | `config/db.js`, `scripts/initDb.js`, `db/schema.sql` |
-| API boundaries | `routes/` and `middleware/{authMiddleware,roleMiddleware,uploadMiddleware}.js` |
-| Business logic | `controllers/{auth,users,academic,subject,student,attendance,face,admin}Controller.js` |
-| Python adapter | `utils/faceService.js`: buffers → base64 JSON, axios, timeout |
-| Face service | Root `face_service/{app,face_engine,image_utils,recognition_worker,config}.py` |
-| Dependencies/launch | Root/backend package manifests and locks; `face_service/requirements.txt`, `start.ps1`, `start.sh` |
+| Area                | Files and responsibilities                                                                                                                                  |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Browser startup     | `src/index.js`: StrictMode plus Auth/Alert/Subject providers; `src/App.js`: routes                                                                          |
+| Public auth         | `src/app/login/LandingPage.js` opens LoginForm only; legacy signup files are inactive                                                                       |
+| Web state           | `src/context/auth/AuthContext.js`, `subject/SubjectState.js`, `alert/AlertState.js`                                                                         |
+| Layout              | `src/app/layout/Layout.js`, `navbar/`, `sidebar/TeacherSidebar.js`, `sidebar/StudentSidebar.js`, `footer/`                                                  |
+| Teacher features    | `src/app/teacher/{dashboard,attendance,students,reports}/`                                                                                                  |
+| Student features    | `src/app/student/{dashboard,attendance,students,reports}/`; real backend calls                                                                              |
+| Admin               | `src/app/admin/AdminLayout.jsx`, `AdminLogin.jsx`, `AdminDashboard.jsx`, `AdminStudents.jsx`, `AdminTeachers.jsx`, `AdminSubjects.jsx`                      |
+| Profile             | `src/app/profile/Profile.js`: personal details, teacher avatar, password change, student face registration                                                  |
+| Attendance UI       | `src/components/manualAttendance/ManualAttendancePanel.js`, `autoAttendance/AutoAttendancePanel.js`                                                         |
+| Face registration   | `src/components/faceRegisterModal/FaceRegisterModal.js`, reused by roster/profile                                                                           |
+| Shared UI           | `components/{alert,confirm,skeletons,studentModal,studentDetailsModal,premiumDatePicker}/`; `hooks/useDelayedLoading.js` delays skeletons 140 ms by default |
+| Public assets       | `public/data/*_import_template.csv`, images, manifest, `public/index.html`                                                                                  |
+| API startup         | `server.js`: route mounts, CORS/JSON, health, API 404, errors, configurable PORT (default 5000)                                                             |
+| DB                  | `config/db.js`, `scripts/initDb.js`, `db/schema.sql`                                                                                                        |
+| API boundaries      | `routes/` and `middleware/{authMiddleware,roleMiddleware,uploadMiddleware}.js`                                                                              |
+| Business logic      | `controllers/{auth,users,academic,subject,student,attendance,face,admin}Controller.js`                                                                      |
+| Python adapter      | `utils/faceService.js`: buffers → base64 JSON, axios, timeout                                                                                               |
+| Face service        | Root `face_service/{app,face_engine,image_utils,recognition_worker,config}.py`                                                                              |
+| Dependencies/launch | Root/backend package manifests and locks; `face_service/requirements.txt`, `start.ps1`, `start.sh`                                                          |
 
 The website uses existing CSS and Bootstrap utilities. `public/index.html` loads Bootstrap 5.3.8 CSS/JS, Font Awesome and a Google font externally; Lucide is also installed. Tailwind is not configured. Follow the user's UI UX Pro Max/Tailwind-first instructions for future UI changes while preserving existing themes; do not silently migrate the whole app during an unrelated change.
 
 ## Browser navigation and state
 
-| URL | Behavior |
-| --- | --- |
-| `/`, unknown routes | Stored token/user → `/:userId`; otherwise `/landing` |
-| `/landing` | Marketing and modal login/signup |
-| `/admin/login` | Separate admin login |
-| `/admin`, `/admin/students`, `/admin/teachers`, `/admin/subjects` | Admin console |
-| `/:userId` | Shared layout; teacher selects subject; student sidebar can select enrolled subject |
-| `/:userId/:subjectId/dashboard` | Teacher or student dashboard by stored role |
-| `/:userId/:subjectId/attendance` | Daily attendance |
-| `/:userId/:subjectId/students` | Subject roster |
-| `/:userId/:subjectId/reports` | Role-specific reports |
-| `/profile` | Standalone profile route; backend authentication still applies |
+| URL                                                               | Behavior                                                                            |
+| ----------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `/`, unknown routes                                               | Stored token/user → `/:userId`; otherwise `/landing`                                |
+| `/landing`                                                        | Marketing and modal login only                                                      |
+| `/admin/login`                                                    | Separate admin login                                                                |
+| `/admin`, `/admin/students`, `/admin/teachers`, `/admin/subjects` | Admin console                                                                       |
+| `/:userId`                                                        | Shared layout; teacher selects subject; student sidebar can select enrolled subject |
+| `/:userId/:subjectId/dashboard`                                   | Teacher or student dashboard by stored role                                         |
+| `/:userId/:subjectId/attendance`                                  | Daily attendance                                                                    |
+| `/:userId/:subjectId/students`                                    | Subject roster                                                                      |
+| `/:userId/:subjectId/reports`                                     | Role-specific reports                                                               |
+| `/profile`                                                        | Standalone profile route; backend authentication still applies                      |
 
-`/login` and `/signup` are not explicit routes. Modal signup currently navigates to `/login`, so the wildcard redirects based on stored auth. There are no active lecture planning routes.
+The landing page offers login only; no public signup screen is active. There are no active lecture planning routes.
 
 Browser keys: `token`, serialized `user`, `lastActiveSubjectId`, and separate `adminToken`/`adminUser`. AuthContext synchronizes stored user and listens for storage events from other documents. App routing also reads storage directly; login performs a full page navigation. Client guards are not the authorization boundary.
 
-`Layout.js` validates URL user/subject IDs and keeps hooks before conditional returns. SubjectState normalizes `subject_id`, name, threshold, counts, `programme` from database `program`, and semester. Its programmes.js comments are stale. TeacherSidebar groups DB-assigned subjects by programme/semester; StudentSidebar selects the last valid enrollment or first subject. Most features use local fetch implementations, without a central API interceptor.
+`Layout.js` validates URL user/subject IDs and keeps hooks before conditional returns. SubjectState normalizes `subject_id`, name, threshold, counts, `programme` from database `program`, and semester. TeacherSidebar groups DB-assigned subjects by programme/semester; StudentSidebar selects the last valid enrollment or first subject. Most features use local fetch implementations, without a central API interceptor.
 
 ## Database and business rules
 
 `db/schema.sql` is the authoritative bootstrap, not a migration history. `db:init` uses a `pg.Client` to execute it. Many table/index/trigger statements are unconditional: **run only against a new empty database**, not as an update procedure. Database contents and deployed schema were not inspected during this task.
 
-| Table | Identity and purpose |
-| --- | --- |
-| `users` | UUID `id`, unique email, bcrypt hash, role teacher/student, name/contact/profile/avatar |
-| `teachers` | `teacher_id` = users.id; default mode manual, threshold 75 |
-| `academic_programmes` | Programme text primary key |
-| `academic_programme_semesters` | Programme/semester key; semesters allowed 1–12 |
-| `subjects` | Text subject_id, name, program, semester, nullable teacher_id, threshold 0–100, cached total_students |
-| `students` | student_id = users.id, roll_no default `-`, program, semester, face_registered, cached overall percentage |
-| `enrollments` | Unique student/subject pair with UUID row key |
-| `subject_attendances` | Unique subject/date summary with percentage/presences |
-| `student_attendances` | Unique student/subject/date with boolean present |
-| `student_face_data` | Unique student/sample_index (1–2), JSONB embedding, nullable image_url, timestamps |
+| Table                          | Identity and purpose                                                                                                            |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| `users`                        | UUID id, unique email, bcrypt hash, role/profile/avatar, historical unused must_change_password column; no token-version column |
+| `teachers`                     | `teacher_id` = users.id; default mode manual, threshold 75                                                                      |
+| `academic_programmes`          | Programme text primary key                                                                                                      |
+| `academic_programme_semesters` | Programme/semester key; configured positive semesters in DB                                                                     |
+| `subjects`                     | Text subject_id, name, program, semester, nullable teacher_id, threshold 0–100, cached total_students                           |
+| `students`                     | student_id = users.id, roll_no default `-`, program, semester, face_registered, cached overall percentage                       |
+| `enrollments`                  | Unique student/subject pair with UUID row key                                                                                   |
+| `subject_attendances`          | Unique subject/date summary with percentage/presences                                                                           |
+| `student_attendances`          | Unique student/subject/date with boolean present                                                                                |
+| `student_face_data`            | Unique student/sample_index (1–2), JSONB embedding, nullable image_url, timestamps                                              |
 
-Seeded choices: B.Tech 1–8; M.Tech, MSc, MCA 1–4. No subjects/accounts are seeded. Subject creation accepts optional `subjectId`, otherwise generates a UUID string: do not assume every ID follows old codes like `bt1_phy`.
+No academic choices or accounts are seeded by application files. Existing DB choices are preserved; populate academic_programmes and academic_programme_semesters in PostgreSQL for a new installation. Subject creation accepts optional `subjectId`, otherwise generates a UUID string: do not assume every ID follows old codes like `bt1_phy`.
 
 Enrollment triggers:
 
 1. Subject insert or program/semester update removes incompatible enrollments, inserts all matching students, and refreshes its count.
 2. Student insert or program/semester update removes incompatible enrollments, inserts matching subjects, and refreshes subject counts.
 
-Some admin controllers repeat count/enrollment maintenance. Explicit admin removals can be reversed by subsequent matching trigger updates. Controllers validate academic combinations; subjects have no composite academic foreign key. Student semester is constrained to 1–8 despite academic options allowing up to 12, so adding semesters above 8 needs a coordinated schema change.
+Some admin controllers repeat count/enrollment maintenance. Explicit admin removals can be reversed by subsequent matching trigger updates. Controllers validate DB combinations; fresh installs have composite academic foreign keys. The migration removes the separate student 1–8 cap; active code validates configured DB combinations. Existing-database composite FKs require the owner-only SQL step noted above.
 
-Account/subject deletion cascades dependent records. Teacher deletion leaves subjects unassigned. Student deletion removes enrollment without a dedicated deletion count trigger, so subject cached counts may become stale. Changing enrollment does not automatically rewrite historical attendance.
+Account/subject deletion cascades dependent records. Teacher deletion leaves subjects unassigned. Admin student deletion recalculates enrollment counts and daily summaries before committing. Changing enrollment does not automatically rewrite historical attendance.
 
 Attendance is daily, not per lecture/session. Re-marking a subject/date upserts records. Missing records are distinct from false/Absent: teacher daily API returns null; student daily API reports `No Class`.
 
@@ -110,58 +126,58 @@ Subject/date percentage is rounded present rows / recorded rows. Overall student
 
 ## API and authentication
 
-Protected calls use `Authorization: Bearer <token>`; middleware also accepts a raw token. JWTs contain `{id,role}` and expire in seven days. Admin login signs `{id:"admin",role:"admin"}` without a database account. Normal signup never accepts admin.
+Protected calls use `Authorization: Bearer <token>`; middleware also accepts a raw token. User JWTs contain `{id,role}` and expire in seven days. Admin login signs `{id:"admin",role:"admin"}` without a database account. Normal signup never accepts admin.
 
-Startup requires `JWT_SECRET`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD`. The auth middleware fallback secret is legacy; imported controllers prevent startup without the real secret. Normal login/signup normalize emails; bcrypt cost is 10. Signup creates users and role profiles transactionally.
+Startup requires `JWT_SECRET`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD`. No fallback secret is accepted. Login normalizes email; bcrypt cost is 10. Signup is closed; protected admin imports create accounts.
 
-| Method/path | Contract |
-| --- | --- |
-| `GET /api/academic/options` | Public `{programmes:[{program,semesters:[]}]}` |
-| `POST /api/auth/signup` | `{name,email,password,department,role,program?,semester?}`; academic fields required for student; 201 `{message,userId,role}` |
-| `POST /api/auth/login` | `{email,password}` → `{token,user:{id,name,email,role,avatar}}` |
-| `GET /api/users/me` | Flat profile; teacher `default_mode/default_threshold`; student `student_id/roll_no/face_registered/attendance_percentage` |
-| `PATCH /api/users/me` | `{name,department,institution,avatar,defaultMode,defaultThreshold}` as needed; teacher preferences only apply to teacher |
-| `PATCH /api/users/me/avatar` | Teacher multipart `avatar`, JPEG/PNG/WebP ≤5 MiB → updated user with avatar |
-| `PATCH /api/users/me/password` | `{currentPassword,newPassword}`; new password 8–128 chars and different |
-| `GET /api/subject/teacher` | Assigned subjects as DB-shaped array with subject_id/program |
-| `GET /api/subject/student` | Enrollments as `{subjectId,name,threshold,totalStudents,teacher,joinedOn}[]` |
-| `GET /api/subject/:subjectId` | Assigned teacher/enrolled student → DB-shaped subject |
-| `PATCH /api/subject/:subjectId/threshold` | Assigned teacher `{threshold}` → subject |
-| `GET /api/subject/:subjectId/overview` | Enrolled student → metadata, myAttendance, overallAttendance, avgAttendance, threshold/gap |
-| `GET /api/subject/:subjectId/reports` | Enrolled student → attendance, subject average, class counts, date/status history |
-| `GET /api/students/:subjectId` | Assigned teacher/enrolled student → `{id,name,email,roll,department,institution,avatar,subjectId,teacher,faceRegistered,attendance}[]` |
-| `GET /api/attendance/:subjectId/stats` | Teacher owner → totalClasses, avgAttendance, best/worst `{percentage,date}` |
-| `GET /api/attendance/:subjectId/graph` | Teacher owner → date/attendance_percentage array |
-| `GET /api/attendance/:subjectId/daily?date=YYYY-MM-DD` | Teacher owner → `{studentId,name,avatar,roll,subjectPercentage,overallPercentage,present}[]` |
-| `GET /api/attendance/:subjectId/frequent-absentees` | Teacher owner → `{id,name,absences}[]` |
-| `GET /api/attendance/student?date=YYYY-MM-DD` | Student → `{subjectId,status,recordedAt}[]` across enrollments |
-| `POST /api/attendance/:subjectId/mark` | Teacher owner `{date,attendance:[{student_id,present}]}` for every enrollment |
-| `PATCH /api/attendance/:subjectId/override` | Teacher owner `{date,overrides:[{student_id,present}]}`; subset allowed |
-| `POST /api/attendance/:subjectId/face` | Teacher owner multipart date and faceImages (1–8, ≤10 MiB each) |
-| `POST /api/face/students/me/register-face` | Student multipart faceImages (1–2, ≤5 MiB each) |
-| `POST /api/face/students/:id/register-face` | Teacher sharing assigned subject with student; same registration contract |
+| Method/path                                            | Contract                                                                                                                                                             |
+| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/academic/options`                            | Public `{programmes:[{program,semesters:[]}]}`                                                                                                                       |
+| `POST /api/auth/signup`                                | Always 403: signup is closed                                                                                                                                         |
+| `POST /api/auth/login`                                 | `{email,password}` → `{token,user:{id,name,email,role,avatar}}`                                                                                                      |
+| `GET /api/users/me`                                    | Flat profile with DB-derived student attendance_target; teacher `default_mode/default_threshold`; student `student_id/roll_no/face_registered/attendance_percentage` |
+| `PATCH /api/users/me`                                  | `{name,department,institution,avatar,defaultMode,defaultThreshold}` as needed; teacher preferences only apply to teacher                                             |
+| `PATCH /api/users/me/avatar`                           | Teacher multipart `avatar`, JPEG/PNG/WebP ≤5 MiB → updated user with avatar                                                                                          |
+| `PATCH /api/users/me/password`                         | `{currentPassword,newPassword}`; new password 8–128 chars and different                                                                                              |
+| `GET /api/subject/teacher`                             | Assigned subjects as DB-shaped array with subject_id/program                                                                                                         |
+| `GET /api/subject/student`                             | Enrollments as `{subjectId,name,threshold,totalStudents,teacher,joinedOn}[]`                                                                                         |
+| `GET /api/subject/:subjectId`                          | Assigned teacher/enrolled student → DB-shaped subject                                                                                                                |
+| `PATCH /api/subject/:subjectId/threshold`              | Assigned teacher `{threshold}` → subject                                                                                                                             |
+| `GET /api/subject/:subjectId/overview`                 | Enrolled student → metadata, myAttendance, overallAttendance, avgAttendance, threshold/gap                                                                           |
+| `GET /api/subject/:subjectId/reports`                  | Enrolled student → attendance, subject average, class counts, date/status history                                                                                    |
+| `GET /api/students/:subjectId`                         | Assigned teacher/enrolled student → `{id,name,email,roll,department,institution,avatar,subjectId,teacher,faceRegistered,attendance}[]`                               |
+| `GET /api/attendance/:subjectId/stats`                 | Teacher owner → totalClasses, avgAttendance, best/worst `{percentage,date}`                                                                                          |
+| `GET /api/attendance/:subjectId/graph`                 | Teacher owner → date/attendance_percentage array                                                                                                                     |
+| `GET /api/attendance/:subjectId/daily?date=YYYY-MM-DD` | Teacher owner → `{studentId,name,avatar,roll,subjectPercentage,overallPercentage,present}[]`                                                                         |
+| `GET /api/attendance/:subjectId/frequent-absentees`    | Teacher owner → `{id,name,absences}[]`                                                                                                                               |
+| `GET /api/attendance/student?date=YYYY-MM-DD`          | Student → `{subjectId,status,recordedAt}[]` across enrollments                                                                                                       |
+| `POST /api/attendance/:subjectId/mark`                 | Teacher owner `{date,attendance:[{student_id,present}]}` for every enrollment                                                                                        |
+| `PATCH /api/attendance/:subjectId/override`            | Teacher owner `{date,overrides:[{student_id,present}]}`; subset allowed                                                                                              |
+| `POST /api/attendance/:subjectId/face`                 | Teacher owner multipart date and faceImages (1–8, ≤10 MiB each)                                                                                                      |
+| `POST /api/face/students/me/register-face`             | Student multipart faceImages (1–2, ≤5 MiB each)                                                                                                                      |
+| `POST /api/face/students/:id/register-face`            | Teacher sharing assigned subject with student; same registration contract                                                                                            |
 
 Teacher access is determined by subjects.teacher_id; student access by enrollments, never client roles/URL IDs alone. Inaccessible-subject statuses vary (403/404). Errors generally use `{error}`.
 
-Naming trap: overview `myAttendance` is selected-subject percentage. Overview `avgAttendance` and `overallAttendance` both contain the student's cached overall percentage, despite confusing comments. Reports `subjectAverage` is the actual subject average.
+Overview myAttendance is selected-subject percentage; overallAttendance is the overall student percentage; subjectAverage/avgAttendance are the actual subject average. Reports uses subjectAverage with the same meaning.
 
 ### Admin routes
 
 All require admin role except `POST /api/admin/login` (email/password → token/user). The following paths are relative to `/api/admin`:
 
-| Resource | Routes/payloads |
-| --- | --- |
-| Students | GET /students; GET/PATCH/DELETE /students/:studentId; PATCH requires roll_no,program,semester |
-| Student transfer | POST /students/import `{students:[...]}`; GET /students/export |
-| Teachers | GET /teachers; PATCH/DELETE /teachers/:teacherId; PATCH name,email,department,institution |
-| Teacher transfer | POST /teachers/import `{teachers:[...]}`; GET /teachers/export |
-| Subjects | GET/POST /subjects; PATCH/DELETE /subjects/:subjectId; create/update name,program,semester; optional subjectId on create |
-| Assignment | PATCH /subjects/:subjectId/teacher `{teacherId}`; DELETE same path |
-| Enrollment | GET/POST /subjects/:subjectId/students; POST `{studentId}`; DELETE /subjects/:subjectId/students/:studentId |
+| Resource         | Routes/payloads                                                                                                          |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| Students         | GET /students; GET/PATCH/DELETE /students/:studentId; PATCH requires roll_no,program,semester                            |
+| Student transfer | POST /students/import `{students:[...]}`; GET /students/export                                                           |
+| Teachers         | GET /teachers; PATCH/DELETE /teachers/:teacherId; PATCH name,email,department,institution                                |
+| Teacher transfer | POST /teachers/import `{teachers:[...]}`; GET /teachers/export                                                           |
+| Subjects         | GET/POST /subjects; PATCH/DELETE /subjects/:subjectId; create/update name,program,semester; optional subjectId on create |
+| Assignment       | PATCH /subjects/:subjectId/teacher `{teacherId}`; DELETE same path                                                       |
+| Enrollment       | GET/POST /subjects/:subjectId/students; POST `{studentId}`; DELETE /subjects/:subjectId/students/:studentId              |
 
 Lists wrap arrays in students/teachers/subjects; detail mutations commonly wrap student/teacher/subject. Enrollment list returns eligible students and an enrolled flag. Browser parses CSV to JSON for imports; exports return JSON that the browser converts to CSV. Templates are in public/data.
 
-Student import requires name,email,roll_no,program,semester; department/institution/avatar optional. Teacher import requires name/email; department/institution optional. Both cap at 2,000 rows and reject duplicate emails up front. Same-role existing accounts retain passwords; role conflicts are rejected. New accounts use `12345678`. Each row uses its own transaction, permitting partial success and row summaries. `adminController.js` defines importTeachers/exportTeachers twice; later definitions override earlier ones. Inspect effective definitions before changing behavior.
+Student import requires name,email,roll_no,program,semester; department/institution/avatar optional. Teacher import requires name/email; department/institution optional. Both cap at 2,000 rows and reject duplicate emails up front. Same-role existing accounts retain passwords; role conflicts are rejected. New accounts use the configured default password 12345678, downloaded by the admin UI; password changes are optional. Existing-account updates preserve their passwords. Each row uses its own transaction, permitting partial success and row summaries. Teacher import/export now has one authoritative implementation.
 
 ## Face registration and recognition
 
@@ -207,35 +223,40 @@ start.ps1 creates a Python 3.10 venv, attempts the bundled legacy dlib installat
 
 ## Configuration and startup
 
-Use README for complete commands. Root .env uses REACT_APP_BACKEND_URL=http://localhost:5000/ (trailing slash; omit /api). Backend .env uses DB_HOST,DB_PORT,DB_NAME,DB_USER,DB_PASSWORD,JWT_SECRET,ADMIN_EMAIL,ADMIN_PASSWORD,FACE_SERVICE_URL,FACE_SERVICE_TIMEOUT. DB pool defaults localhost:5432, max 20, idle 30 seconds, connect timeout 5 seconds. API port is hardcoded 5000. No SSL configuration is supplied by config/db.js.
+Use README for complete commands. Root .env uses REACT_APP_BACKEND_URL=http://localhost:5000/ (trailing slash; omit /api). Backend .env uses DB_HOST,DB_PORT,DB_NAME,DB_USER,DB_PASSWORD,JWT_SECRET,ADMIN_EMAIL,ADMIN_PASSWORD,FACE_SERVICE_URL,FACE_SERVICE_TIMEOUT. DB pool defaults localhost:5432, max 20, idle 30 seconds, connect timeout 5 seconds. PORT defaults to 5000. CORS_ORIGINS is a comma-separated browser allowlist and is required in production. No SSL configuration is supplied by config/db.js.
 
-Root scripts: start (CRA), backend (backend nodemon), face-service (PowerShell), both (all three via concurrently), build, test, eject. Backend scripts: start, dev, db:init. npm run both is Windows-specific. React values are baked at start/build; restart after changes. Never expose DB/admin/JWT secrets through REACT_APP variables.
+Root scripts: start (CRA), backend, both (web/API), face-service (PowerShell), with-face-service (all three), build, test, eject. Backend scripts: start, dev, db:init, db:migrate. React values are baked at start/build; restart after changes. Never expose DB/admin/JWT secrets through REACT_APP variables.
 
-## Known issues and follow-up priorities
+## Remaining/deferred work
 
-These are source-review findings, not live reproductions unless stated.
-
-1. TeacherStudents.js calls POST /api/students and DELETE /api/students/:studentId/:subjectId, but the active student router only exposes GET. Use admin account/enrollment management until reconciled.
-2. Mobile face upload uses faceMedia instead of faceImages; student signup omits required program/semester. Mobile static curriculum enrichment can hide new DB subjects. See sibling handover for additional mismatches.
-3. Old comments/guides, unused batch/join UI, duplicate admin exports, and stale auth navigation can mislead changes.
-4. Nontransactional attendance writes can partially update; cached counts can drift after account deletion; matching programme/semester updates resynchronize enrollment. Add regression tests when changing these paths.
-5. Date/boolean/type validation is incomplete in places and sometimes relies on DB constraints. Invalid input can yield 500s. express.json uses its default body limit, so large CSV-to-JSON requests may fail before the 2,000-row cap.
-6. Security hardening is incomplete: unrestricted CORS, no configured rate limits/refresh/revocation, environment-based admin password, fixed initial import passwords, and JWTs in browser/shared-preference storage. Password changes do not revoke tokens. Python HTTP endpoints have no authentication; keep them private.
-7. There is no implemented liveness/anti-spoofing workflow. Thresholds remain provisional; preserve teacher correction and subject-scoped matching.
-8. Templates are biometric DB data; first face photo and teacher avatars are inline base64 in users rows. No dedicated retention/storage policy is implemented. Enrolled-student roster access currently exposes peer email/profile fields.
-9. No complete CI/deployment pipeline or migration system is checked in. SPA hosting needs route fallback; deployment needs HTTPS, production URLs, backups, persistent weights, and appropriate worker resources. Bundled OCR/wheel artifacts and unused dependencies should not be deleted as unrelated cleanup.
+[ISSUES_REVIEW.md](ISSUES_REVIEW.md) is the per-issue status register. Face-recognition findings remain deferred; only change them if they block manual attendance. Daily attendance and matching academic re-enrollment are explicit user decisions. Owner-only academic foreign keys and real Android release identity/signing need deployment-owner input. Login throttling is process-local; multi-instance deployments need shared storage.
 
 ## Verification and next-agent workflow
 
-During this documentation task, npm test -- --watchAll=false --passWithNoTests ran in CI mode and exited 0 with **No tests found**. Frontend Testing Library/Jest dependencies exist, but no app-owned web tests were found. Backend has no test script/framework. face_service/test_registration.py is a running-service probe using ignored local images, not an isolated test suite. Documentation links, code fences, title/whitespace checks, and git diff --check passed. The sibling Flutter test could not execute because its SDK cache lockfile was not writable in this environment. Production build, database bootstrap, real-image recognition, deployment state, and database contents were not validated here.
+No new test code was requested or added. Existing checks, builds, formatters, analysis and manual review may run; report exact outcomes. Do not delete or weaken existing tests. Follow the global opt-in test-code policy.
 
-For implementation work:
+Before implementation inspect relevant controllers/routes/services/UI and actual schema, coordinate both clients, preserve user changes, use UI UX Pro Max for interfaces, and update handovers. Do not run db:init against an existing database: backend startup automatically applies pending migrations; db:migrate is optional for manual operation. Never include temporary credentials in ordinary exports/logs.
 
-1. Read this handover, inspect git status in both repos, and preserve user changes. Update handovers when contracts change.
-2. Inspect only the relevant router/controller/UI/service and actual schema. Coordinate changes across both clients.
-3. Follow supplied AGENTS instructions: modular code, preserve business logic, UI UX Pro Max for UI work, actual UI review, format changed files, ask before destructive actions.
-4. Backend changes require unit/integration/regression tests. No framework exists: recommend an appropriate one before introducing it. Cover invalid input, ownership, enrollment, DB/service errors, and success; mock Python for Node tests.
-5. Use CRA Testing Library/Jest and Flutter tests for client changes. Report executed checks accurately.
-6. Disposable-database smoke flow: admin creates/imports accounts → subject/teacher assignment → enrollment synchronization → each role login → registration → manual marking → recognition → correction → report/history agreement → unauthorized access rejection.
+The face pipeline sections above describe retained inactive code. Its recognition writes/matching behavior are intentionally unchanged; ordinary manual/override saves now use the transactional service described above.
 
-This task changed documentation only: README.md and handover.md in each repository. No application code or database data was changed.
+## Verification baseline from the preceding update
+
+- Web production build with CI=true: passed, including the configured ESLint checks.
+- Flutter analyze --no-pub: no issues; existing flutter test --no-pub: 1 widget test passed.
+- Android debug APK: built successfully; release signing/identity still requires user configuration. Existing AGP/Kotlin future-support warnings remain documented, without a dependency upgrade in this task.
+- Backend JavaScript syntax checks, documentation links, formatting and diff whitespace checks: passed.
+- Local API checks: signup 403; invalid login types 400; configured admin login/list reads 200; academic options 200; unapproved CORS origin 403. No attendance records/accounts were created or deleted during verification.
+- Website and Flutter web login interfaces were visually reviewed; website invalid-login feedback was checked. No physical Android/iOS device was connected; full device/manual-save acceptance remains to be performed.
+- No new or modified test code; recognition source files remain unchanged. Existing data was preserved; the applied migration changes schema/security fields only.
+
+## Latest startup/password-policy update
+
+Pending versioned migrations now run before the API listens; failures stop startup. Migration 002 clears historical password-change flags without changing passwords. There are no forced password-change checks in active backend/web/mobile code; voluntary password changes remain, without session revocation. New accounts now use the shared configured initial password 12345678; credential CSV downloads remain available. Web production build, Flutter analysis and the existing widget test passed. Startup was checked applying migration 002, restarting without reapplying it, and failing before listening when the DB was unavailable. No test code was added or modified.
+
+## Current password and environment policy
+
+Token versioning is fully removed from active authentication and password updates. Migration 003 removes its database column; historical migrations are retained unchanged. Existing JWT signatures/expiry and account/role validation still apply; changing a password no longer invalidates existing sessions or signs out the current client. New admin-created accounts default to 12345678 via DEFAULT_ACCOUNT_PASSWORD; existing passwords are never reset by this update. Optional password changes and closed signup remain.
+
+.env.example files are tracked for React, backend and Flutter; local .env files are ignored and existing secrets were preserved. Backend CORS_ORIGINS is unchanged: native Android/iOS requests normally have no Origin and are allowed; browser/Flutter Web origins must be allowlisted. Flutter uses flutter_dotenv to load its bundled .env before runApp; plain flutter run works without extra flags. The client environment contains only public configuration such as API_BASE_URL. The face-recognition service remains inactive and unchanged.
+
+Current verification: startup automatically applied migration 003; database inspection confirmed token_version is absent and DEFAULT_ACCOUNT_PASSWORD is 12345678. Requests without Origin and from the configured website origin both returned 200. Web production build, Flutter analysis, existing widget test, backend syntax and formatting/whitespace checks passed. No test source was added or modified; existing account passwords and attendance records were not reset.

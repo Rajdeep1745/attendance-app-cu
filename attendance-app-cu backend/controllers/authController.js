@@ -1,230 +1,33 @@
 const db = require("../config/db");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
-
-
-if (!process.env.JWT_SECRET) {
-  throw new Error("JWT_SECRET is missing");
-}
-
 const JWT_SECRET = process.env.JWT_SECRET;
+if (!JWT_SECRET) throw new Error("JWT_SECRET is missing");
 
-const normalizeEmail = (email) => email?.trim().toLowerCase();
-
-// =========================================================
-// SIGNUP
-// =========================================================
-
-exports.signup = async (req, res) => {
-  const { name, email, password, department, role, program, semester } =
-    req.body;
-
-  const normalizedEmail = normalizeEmail(email);
-  const trimmedName = name?.trim();
-  const trimmedDepartment = department?.trim() || null;
-
-  // -------------------------------------------------------
-  // BASIC VALIDATION
-  // -------------------------------------------------------
-
-  if (!trimmedName || !normalizedEmail || !password) {
-    return res.status(400).json({
-      error: "Name, email, and password are required",
-    });
-  }
-
-  // -------------------------------------------------------
-  // ROLE VALIDATION
-  //
-  // IMPORTANT:
-  // Admin can NEVER be created through normal signup.
-  // -------------------------------------------------------
-
-  const allowedRoles = ["teacher", "student"];
-
-  if (!allowedRoles.includes(role)) {
-    return res.status(400).json({
-      error: "Invalid role",
-    });
-  }
-
-  // -------------------------------------------------------
-  // STUDENT PROGRAMME / SEMESTER VALIDATION
-  // -------------------------------------------------------
-
-  let studentSemester = null;
-  let studentProgram = null;
-
-  if (role === "student") {
-    if (!program) {
-      return res.status(400).json({
-        error: "Program is required for students",
-      });
-    }
-
-    if (semester === undefined || semester === null || semester === "") {
-      return res.status(400).json({
-        error: "Semester is required for students",
-      });
-    }
-
-    studentSemester = Number(semester);
-
-    if (!Number.isInteger(studentSemester)) {
-      return res.status(400).json({
-        error: "Semester must be a valid integer",
-      });
-    }
-
-    const validAcademicOption = await db.query(
-      `SELECT 1 FROM academic_programme_semesters
-       WHERE program = $1 AND semester = $2 LIMIT 1`,
-      [String(program).trim(), studentSemester],
-    );
-
-    if (validAcademicOption.rows.length === 0) {
-      return res.status(400).json({
-        error: "Invalid program and semester combination",
-      });
-    }
-
-    studentProgram = program;
-  }
-
-  // -------------------------------------------------------
-  // DATABASE
-  // -------------------------------------------------------
-
-  const client = await db.pool.connect();
-
-  try {
-    await client.query("BEGIN");
-
-    // -----------------------------------------------------
-    // HASH PASSWORD
-    // -----------------------------------------------------
-
-    const hashedPassword = await bcrypt.hash(password, 10);
-
-    // -----------------------------------------------------
-    // CREATE USER
-    // -----------------------------------------------------
-
-    const result = await client.query(
-      `
-          INSERT INTO users (
-            name,
-            email,
-            password,
-            department,
-            role,
-            avatar
-          )
-          VALUES (
-            $1,
-            $2,
-            $3,
-            $4,
-            $5,
-            $6
-          )
-          RETURNING id
-        `,
-      [
-        trimmedName,
-        normalizedEmail,
-        hashedPassword,
-        trimmedDepartment,
-        role,
-        "https://i.pravatar.cc/150",
-      ],
-    );
-
-    const userId = result.rows[0].id;
-
-    // -----------------------------------------------------
-    // CREATE TEACHER PROFILE
-    // -----------------------------------------------------
-
-    if (role === "teacher") {
-      await client.query(
-        `
-          INSERT INTO teachers (
-            teacher_id,
-            default_mode,
-            default_threshold
-          )
-          VALUES (
-            $1,
-            $2,
-            $3
-          )
-        `,
-        [userId, "manual", 75],
-      );
-    }
-
-    // -----------------------------------------------------
-    // CREATE STUDENT PROFILE
-    // -----------------------------------------------------
-
-    if (role === "student") {
-      await client.query(
-        `
-          INSERT INTO students (
-            student_id,
-            program,
-            semester
-          )
-          VALUES (
-            $1,
-            $2,
-            $3
-          )
-        `,
-        [userId, studentProgram, studentSemester],
-      );
-    }
-
-    // -----------------------------------------------------
-    // COMMIT
-    // -----------------------------------------------------
-
-    await client.query("COMMIT");
-
-    return res.status(201).json({
-      message: "User created",
-      userId,
-      role,
-    });
-  } catch (err) {
-    await client.query("ROLLBACK");
-
-    // Duplicate email
-    if (err.code === "23505") {
-      return res.status(409).json({
-        error: "An account with this email already exists",
-      });
-    }
-
-    console.error("SIGNUP ERROR:", err);
-
-    return res.status(500).json({
-      error: "Failed to create account",
-    });
-  } finally {
-    client.release();
-  }
-};
+// Public account creation is deliberately unavailable; only admin imports create accounts.
+exports.signup = (_req, res) =>
+  res.status(403).json({
+    error: "Signup is closed. Contact your administrator for an account.",
+  });
 
 // =========================================================
 // LOGIN
 // =========================================================
 
 exports.login = async (req, res) => {
-  const { email, password } = req.body;
-
-  const normalizedEmail = normalizeEmail(email);
+  const { email, password } = req.body || {};
+  if (
+    typeof email !== "string" ||
+    typeof password !== "string" ||
+    !email.trim() ||
+    !password ||
+    password.length > 128
+  ) {
+    return res
+      .status(400)
+      .json({ error: "A valid email and password are required" });
+  }
+  const normalizedEmail = email.trim().toLowerCase();
 
   if (!normalizedEmail || !password) {
     return res.status(400).json({

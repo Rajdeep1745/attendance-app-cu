@@ -38,7 +38,7 @@ const {
 // ADMIN LOGIN
 // =========================================================
 
-router.post("/login", login);
+router.post("/login", require("../middleware/loginThrottle"), login);
 
 // =========================================================
 // ADMIN STUDENT MANAGEMENT
@@ -119,9 +119,24 @@ router.patch(
 // =========================================================
 
 router.get("/subjects", authMiddleware, roleMiddleware("admin"), getSubjects);
-router.post("/subjects", authMiddleware, roleMiddleware("admin"), createSubject);
-router.patch("/subjects/:subjectId", authMiddleware, roleMiddleware("admin"), updateSubject);
-router.delete("/subjects/:subjectId", authMiddleware, roleMiddleware("admin"), deleteSubject);
+router.post(
+  "/subjects",
+  authMiddleware,
+  roleMiddleware("admin"),
+  createSubject,
+);
+router.patch(
+  "/subjects/:subjectId",
+  authMiddleware,
+  roleMiddleware("admin"),
+  updateSubject,
+);
+router.delete(
+  "/subjects/:subjectId",
+  authMiddleware,
+  roleMiddleware("admin"),
+  deleteSubject,
+);
 
 // =========================================================
 // SUBJECT → TEACHER

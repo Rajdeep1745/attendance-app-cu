@@ -1,609 +1,188 @@
-import { useState, useContext, useEffect } from "react";
-import AlertContext from "../../../context/alert/AlertContext";
-import SubjectContext from "../../../context/subject/SubjectContext";
+import {
+  SubjectPageHeader,
+  SubjectStatCard,
+} from "../../../components/subjectUi/SubjectUi";
+import { useCallback, useContext, useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
-import AutoAttendancePanel from "../../../components/autoAttendance/AutoAttendancePanel";
+import SubjectContext from "../../../context/subject/SubjectContext";
+import AlertContext from "../../../context/alert/AlertContext";
 import ManualAttendancePanel from "../../../components/manualAttendance/ManualAttendancePanel";
-import useDelayedLoading from "../../../hooks/useDelayedLoading";
 import { TeacherDashboardSkeleton } from "../../../components/skeletons/Skeletons";
-
 import "./TeacherDashboard.css";
 
-const Dashboard = () => {
-  const { showAlert } = useContext(AlertContext);
-  const { activeSubject, fetchSubjectById } = useContext(SubjectContext);
+export default function TeacherDashboard() {
   const { subjectId } = useParams();
-
-  // ---------------------------------------------------------
-  // AVERAGE ATTENDANCE
-  // ---------------------------------------------------------
-
-  const [avgAttendance, setAvgAttendance] = useState(0);
-  const [statsLoading, setStatsLoading] = useState(false);
-
-  const studentCount = activeSubject?.total_students ?? 0;
-
-  // ---------------------------------------------------------
-  // STUDENT LIST
-  // ---------------------------------------------------------
-
-  const [studentList, setStudentList] = useState([]);
-  const [studentsLoading, setStudentsLoading] = useState(false);
-
-  // ---------------------------------------------------------
-  // THRESHOLD
-  // ---------------------------------------------------------
-
-  const [threshold, setThreshold] = useState(0);
-  const [savedThreshold, setSavedThreshold] = useState(0);
-
-  // ---------------------------------------------------------
-  // ATTENDANCE MODE
-  // ---------------------------------------------------------
-
-  const [mode, setMode] = useState("manual");
-  const [modeSaving, setModeSaving] = useState(false);
-
-  // ---------------------------------------------------------
-  // SUBJECT NAME
-  // ---------------------------------------------------------
-
-  const subjectName = activeSubject?.name || "Loading...";
-
-  // ---------------------------------------------------------
-  // SAVE THRESHOLD
-  // ---------------------------------------------------------
-
+  const { activeSubject, fetchSubjectById } = useContext(SubjectContext);
+  const { showAlert } = useContext(AlertContext);
+  const [students, setStudents] = useState([]);
+  const [average, setAverage] = useState(0);
+  const [threshold, setThreshold] = useState(75);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const load = useCallback(
+    async (signal, background = false) => {
+      if (!background) setLoading(true);
+      setError("");
+      try {
+        const headers = {
+          Authorization: `Bearer ${localStorage.getItem("token")}`,
+        };
+        const results = await Promise.all(
+          ["stats", "students"].map(async (resource) => {
+            const path =
+              resource === "stats"
+                ? `api/attendance/${subjectId}/stats`
+                : `api/students/${subjectId}`;
+            const response = await fetch(
+              `${process.env.REACT_APP_BACKEND_URL}${path}`,
+              { headers, signal },
+            );
+            const data = await response.json();
+            if (!response.ok)
+              throw new Error(data.error || "Unable to load attendance");
+            return data;
+          }),
+        );
+        if (signal?.aborted) return;
+        setAverage(Number(results[0].avgAttendance ?? 0));
+        setStudents(results[1]);
+      } catch (error) {
+        if (!signal?.aborted) setError(error.message);
+      } finally {
+        if (!background && !signal?.aborted) setLoading(false);
+      }
+    },
+    [subjectId],
+  );
+  useEffect(() => {
+    const controller = new AbortController();
+    load(controller.signal);
+    return () => controller.abort();
+  }, [load]);
+  useEffect(() => {
+    setThreshold(Number(activeSubject?.threshold ?? 75));
+  }, [activeSubject]);
   const saveThreshold = async () => {
-    if (!subjectId) return;
-
+    if (!Number.isInteger(threshold) || threshold < 0 || threshold > 100) {
+      setError("Threshold must be an integer between 0 and 100");
+      return;
+    }
+    setSaving(true);
     try {
-      const token = localStorage.getItem("token");
-
-      const res = await fetch(
+      const response = await fetch(
         `${process.env.REACT_APP_BACKEND_URL}api/subject/${subjectId}/threshold`,
         {
           method: "PATCH",
           headers: {
             "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
+            Authorization: `Bearer ${localStorage.getItem("token")}`,
           },
-          body: JSON.stringify({
-            threshold,
-          }),
+          body: JSON.stringify({ threshold }),
         },
       );
-
-      const data = await res.json();
-
-      if (!res.ok) {
-        throw new Error(data?.error || "Failed to update threshold");
-      }
-
-      setSavedThreshold(threshold);
-
-      // Refresh the selected subject
+      const data = await response.json();
+      if (!response.ok)
+        throw new Error(data.error || "Unable to save threshold");
       await fetchSubjectById(subjectId);
-
+      setError("");
       showAlert("Saved", "Threshold updated", "success");
-    } catch (err) {
-      console.error("[TeacherDashboard] saveThreshold error:", err);
-
-      showAlert("Error", err.message || "Failed to update threshold", "danger");
-    }
-  };
-
-  // ---------------------------------------------------------
-  // FETCH ATTENDANCE STATS
-  // ---------------------------------------------------------
-
-  const fetchAverageAttendance = async (subjectId) => {
-    if (!subjectId) return;
-
-    setStatsLoading(true);
-
-    try {
-      const token = localStorage.getItem("token");
-
-      const res = await fetch(
-        `${process.env.REACT_APP_BACKEND_URL}api/attendance/${subjectId}/stats`,
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        },
-      );
-
-      const data = await res.json();
-
-      if (!res.ok) {
-        throw new Error(data?.error || "Failed to fetch attendance stats");
-      }
-
-      setAvgAttendance(Number(data?.avgAttendance ?? 0));
-    } catch (err) {
-      console.error("[TeacherDashboard] fetchAverageAttendance error:", err);
-
-      setAvgAttendance(0);
+    } catch (error) {
+      setError(error.message);
     } finally {
-      setStatsLoading(false);
+      setSaving(false);
     }
   };
-
-  // ---------------------------------------------------------
-  // FETCH STUDENT LIST
-  // ---------------------------------------------------------
-
-  const fetchStudentList = async (subjectId) => {
-    if (!subjectId) return;
-
-    setStudentsLoading(true);
-
-    try {
-      const token = localStorage.getItem("token");
-
-      const res = await fetch(
-        `${process.env.REACT_APP_BACKEND_URL}api/students/${subjectId}`,
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        },
-      );
-
-      const data = await res.json();
-
-      if (!res.ok) {
-        throw new Error(data?.error || "Failed to fetch students");
-      }
-
-      if (!Array.isArray(data)) {
-        throw new Error("Invalid student list received from server");
-      }
-
-      setStudentList(data);
-    } catch (err) {
-      console.error("[TeacherDashboard] fetchStudentList error:", err);
-
-      setStudentList([]);
-    } finally {
-      setStudentsLoading(false);
-    }
-  };
-
-  // ---------------------------------------------------------
-  // CHANGE ATTENDANCE MODE
-  // ---------------------------------------------------------
-
-  const handleModeChange = async (nextMode) => {
-    if (!["manual", "auto"].includes(nextMode)) {
-      return;
-    }
-
-    const previousMode = mode;
-
-    setMode(nextMode);
-    setModeSaving(true);
-
-    try {
-      const token = localStorage.getItem("token");
-
-      if (!token) {
-        throw new Error("Authentication token not found");
-      }
-
-      const res = await fetch(
-        `${process.env.REACT_APP_BACKEND_URL}api/users/me`,
-        {
-          method: "PATCH",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({
-            defaultMode: nextMode,
-          }),
-        },
-      );
-
-      const data = await res.json();
-
-      if (!res.ok) {
-        throw new Error(data?.error || "Failed to save attendance mode");
-      }
-
-      /*
-       * Keep the authenticated user in sync so the preference
-       * is also available elsewhere in the frontend.
-       */
-      const currentUser = JSON.parse(localStorage.getItem("user") || "null");
-
-      const updatedUser = {
-        ...(currentUser || {}),
-        ...data,
-        default_mode: data?.default_mode || nextMode,
-      };
-
-      localStorage.setItem("user", JSON.stringify(updatedUser));
-
-      showAlert(
-        "Saved",
-        `Attendance mode set to ${
-          nextMode === "auto" ? "Automatic" : "Manual"
-        }`,
-        "success",
-      );
-    } catch (err) {
-      console.error("[TeacherDashboard] Failed to save attendance mode:", err);
-
-      /*
-       * Roll back the UI if the backend rejected the change.
-       */
-      setMode(previousMode);
-
-      showAlert(
-        "Error",
-        err.message || "Failed to save attendance mode",
-        "danger",
-      );
-    } finally {
-      setModeSaving(false);
-    }
-  };
-
-  // ---------------------------------------------------------
-  // LOAD DEFAULT ATTENDANCE MODE
-  // ---------------------------------------------------------
-
-  useEffect(() => {
-    let cancelled = false;
-
-    const loadDefaultMode = async () => {
-      try {
-        const token = localStorage.getItem("token");
-
-        if (!token) {
-          return;
-        }
-
-        const res = await fetch(
-          `${process.env.REACT_APP_BACKEND_URL}api/users/me`,
-          {
-            headers: {
-              Authorization: `Bearer ${token}`,
-            },
-          },
-        );
-
-        const data = await res.json();
-
-        if (!res.ok) {
-          throw new Error(data?.error || "Failed to load attendance mode");
-        }
-
-        if (cancelled) {
-          return;
-        }
-
-        const savedMode = data?.default_mode === "auto" ? "auto" : "manual";
-
-        setMode(savedMode);
-      } catch (err) {
-        console.error(
-          "[TeacherDashboard] Failed to load default attendance mode:",
-          err,
-        );
-      }
-    };
-
-    loadDefaultMode();
-
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  // ---------------------------------------------------------
-  // LOAD SELECTED SUBJECT
-  // ---------------------------------------------------------
-
-  useEffect(() => {
-    if (!subjectId) {
-      return;
-    }
-
-    fetchAverageAttendance(subjectId);
-    fetchStudentList(subjectId);
-
-    // Subject loading is handled centrally by Layout.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [subjectId]);
-
-  // ---------------------------------------------------------
-  // LOAD THRESHOLD FROM SUBJECT
-  // ---------------------------------------------------------
-
-  useEffect(() => {
-    if (!activeSubject) {
-      return;
-    }
-
-    if (activeSubject.threshold !== undefined) {
-      const currentThreshold = Number(activeSubject.threshold || 0);
-
-      setThreshold(currentThreshold);
-      setSavedThreshold(currentThreshold);
-    }
-  }, [activeSubject]);
-
-  // ---------------------------------------------------------
-  // VERIFY THAT LOADED SUBJECT MATCHES URL
-  // ---------------------------------------------------------
-
-  /*
-   * OLD:
-   *
-   * activeSubject.id
-   *
-   * NEW:
-   *
-   * activeSubject.subject_id
-   *
-   * because PostgreSQL subjects use subject_id as the
-   * application-level subject identifier.
-   */
-
-  const subjectMatchesRoute =
-    String(activeSubject?.subject_id || "") === String(subjectId || "");
-
-  const pageLoading = !subjectMatchesRoute || statsLoading || studentsLoading;
-
-  const showPageSkeleton = useDelayedLoading(pageLoading);
-
-  // ---------------------------------------------------------
-  // PAGE SKELETON
-  // ---------------------------------------------------------
-
-  if (showPageSkeleton || !subjectMatchesRoute) {
-    return <TeacherDashboardSkeleton />;
-  }
-
-  // ---------------------------------------------------------
-  // PAGE
-  // ---------------------------------------------------------
-
+  if (loading) return <TeacherDashboardSkeleton />;
   return (
     <div className="container-fluid dashboard page-enter">
-      {/* PAGE TITLE */}
-
-      <div className="dashboard-hero">
-        <div>
-          <h1>{subjectName}</h1>
-
-          <p>
-            Manage attendance, thresholds and recognition settings for this
-            subject.
-          </p>
+      <SubjectPageHeader
+        title={activeSubject?.name || "Dashboard"}
+        description="Take manual attendance and review your subject."
+      />
+      {error && (
+        <div className="alert alert-danger" role="alert">
+          {error}{" "}
+          <button
+            type="button"
+            className="btn btn-outline-danger ms-2"
+            onClick={() => load()}
+          >
+            Retry
+          </button>
         </div>
-      </div>
-
-      {/* DASHBOARD STATS */}
-
-      <div className="row g-4 mb-4">
-        {/* STUDENTS */}
-
-        <div className="col-md-4">
-          <div className="card dashboard-card h-100">
-            <div className="card-body stats-card-body">
-              <p className="stats-title">Students in Subject</p>
-
-              <h2 className="stats-value">{studentCount}</h2>
-
-              <i className="fa-solid fa-users stats-icon"></i>
+      )}
+      <div className="tw-mb-6 tw-grid tw-grid-cols-1 tw-gap-6 xl:tw-grid-cols-3">
+        <SubjectStatCard
+          label="Enrolled students"
+          value={students.length}
+          description="Students in this subject"
+        />
+        <SubjectStatCard
+          label="Average attendance"
+          value={`${average}%`}
+          description="Across recorded attendance days"
+        />
+        <section className="card reports-card h-100">
+          <div className="card-body">
+            <div className="tw-mb-3">
+              <label htmlFor="subject-threshold" className="report-kpi-label">
+                Attendance threshold
+              </label>
             </div>
-          </div>
-        </div>
-
-        {/* AVERAGE ATTENDANCE */}
-
-        <div className="col-md-4">
-          <div className="card dashboard-card h-100">
-            <div className="card-body stats-card-body">
-              <p className="stats-title">Average Attendance</p>
-
-              <h2 className="stats-value">{avgAttendance}%</h2>
-
-              <i className="fa-solid fa-percent stats-icon"></i>
-            </div>
-          </div>
-        </div>
-
-        {/* ATTENDANCE THRESHOLD */}
-
-        <div className="col-md-4">
-          <div className="card dashboard-card h-100">
-            <div className="card-body">
-              <h5 className="card-title">Attendance Threshold</h5>
-
-              <p className="dashboard-subtitle small mb-4">
-                Minimum attendance required before students are flagged.
-              </p>
-
-              <div className="d-flex align-items-center gap-3 mb-4">
+            <div className="tw-flex tw-items-center tw-gap-3">
+              <div className="tw-relative tw-w-24 tw-shrink-0">
                 <input
-                  type="range"
-                  className="form-range threshold-slider flex-grow-1"
+                  id="subject-threshold"
+                  type="number"
                   min="0"
                   max="100"
+                  step="1"
+                  className="tw-h-11 tw-w-full tw-rounded-lg tw-border tw-border-solid tw-border-slate-300 tw-bg-white tw-px-3 tw-pr-7 tw-text-base tw-text-slate-900 focus:tw-outline-violet-600"
                   value={threshold}
-                  onChange={(e) => setThreshold(Number(e.target.value))}
+                  onChange={(event) => setThreshold(Number(event.target.value))}
                 />
-
-                <div className="threshold-input-wrapper">
-                  <input
-                    type="number"
-                    className="form-control text-center"
-                    min="0"
-                    max="100"
-                    value={threshold}
-                    onChange={(e) => setThreshold(Number(e.target.value))}
-                  />
-
-                  <span className="percent-sign">%</span>
-                </div>
+                <span className="tw-pointer-events-none tw-absolute tw-right-3 tw-top-3 tw-text-sm tw-text-slate-500">
+                  %
+                </span>
               </div>
-
-              <div className="d-flex gap-2 card-actions">
-                <button
-                  className="btn btn-primary"
-                  disabled={threshold === savedThreshold}
-                  onClick={saveThreshold}
-                >
-                  Save
-                </button>
-              </div>
+              <button
+                type="button"
+                className="tw-min-h-11 tw-flex-1 tw-rounded-lg tw-border-0 tw-bg-violet-600 tw-px-3 tw-py-2 tw-text-sm tw-font-semibold tw-text-white hover:tw-bg-violet-700 focus-visible:tw-outline-violet-600 disabled:tw-cursor-not-allowed disabled:tw-opacity-50"
+                disabled={
+                  saving || threshold === Number(activeSubject?.threshold)
+                }
+                onClick={saveThreshold}
+              >
+                {saving ? "Saving..." : "Save threshold"}
+              </button>
             </div>
+            <p className="tw-mb-0 tw-mt-3 tw-text-sm tw-text-slate-500">
+              Minimum required attendance
+            </p>
           </div>
-        </div>
+        </section>
       </div>
-
-      {/* MODE SELECTOR */}
-
-      <div className="row mt-4">
-        <div className="col-12">
-          <div className="card dashboard-card attendance-mode-card shadow-sm">
-            <div className="card-body attendance-mode-body">
-              <h5 className="card-title attendance-mode-title">
-                Attendance Mode
-              </h5>
-
-              <p className="dashboard-subtitle small attendance-mode-subtitle">
-                Choose how attendance will be taken
-              </p>
-
-              <div className="attendance-mode-switcher mb-4">
-                {/* MANUAL */}
-
-                <div className="form-check attendance-mode-option">
-                  <input
-                    className="form-check-input attendance-mode-radio"
-                    type="radio"
-                    name="mode"
-                    id="attendance-mode-manual"
-                    checked={mode === "manual"}
-                    onChange={() => handleModeChange("manual")}
-                    disabled={modeSaving}
-                  />
-
-                  <label
-                    className="form-check-label attendance-mode-label"
-                    htmlFor="attendance-mode-manual"
-                  >
-                    <span className="attendance-mode-label-title">Manual</span>
-
-                    <span className="attendance-mode-label-copy">
-                      Mark students one by one with quick toggles
-                    </span>
-                  </label>
-                </div>
-
-                {/* AUTOMATIC */}
-
-                <div className="form-check attendance-mode-option">
-                  <input
-                    className="form-check-input attendance-mode-radio"
-                    type="radio"
-                    name="mode"
-                    id="attendance-mode-auto"
-                    checked={mode === "auto"}
-                    onChange={() => handleModeChange("auto")}
-                    disabled={modeSaving}
-                  />
-
-                  <label
-                    className="form-check-label attendance-mode-label"
-                    htmlFor="attendance-mode-auto"
-                  >
-                    <span className="attendance-mode-label-title">
-                      Automatic
-                    </span>
-
-                    <span className="attendance-mode-label-copy">
-                      Use a class photo or video for recognition
-                    </span>
-                  </label>
-                </div>
-              </div>
-
-              {/* ATTENDANCE PANEL */}
-
-              <div className="attendance-mode-panel">
-                {/* MANUAL */}
-
-                {mode === "manual" && (
-                  <>
-                    {studentsLoading ? (
-                      <div className="text-muted small py-2 attendance-mode-state">
-                        <span className="spinner-border spinner-border-sm me-2"></span>
-                        Loading student list...
-                      </div>
-                    ) : studentList.length === 0 ? (
-                      <div className="alert alert-warning py-2 small mb-0 attendance-mode-state">
-                        <i className="fa fa-exclamation-triangle me-1"></i>
-                        No students found in this subject. Add students first
-                        before taking attendance.
-                      </div>
-                    ) : (
-                      <ManualAttendancePanel
-                        subjectId={subjectId}
-                        students={studentList}
-                        onSaved={() => {
-                          fetchAverageAttendance(subjectId);
-
-                          fetchStudentList(subjectId);
-                        }}
-                        showAlert={showAlert}
-                      />
-                    )}
-                  </>
-                )}
-
-                {/* AUTOMATIC */}
-
-                {mode === "auto" && (
-                  <>
-                    {studentsLoading ? (
-                      <div className="text-muted small py-2 attendance-mode-state">
-                        <span className="spinner-border spinner-border-sm me-2"></span>
-                        Loading student list...
-                      </div>
-                    ) : studentList.length === 0 ? (
-                      <div className="alert alert-warning py-2 small mb-0 attendance-mode-state">
-                        <i className="fa fa-exclamation-triangle me-1"></i>
-                        No students found in this subject. Add students first
-                        before taking attendance.
-                      </div>
-                    ) : (
-                      <AutoAttendancePanel
-                        subjectId={subjectId}
-                        students={studentList}
-                        onSaved={() => {
-                          fetchAverageAttendance(subjectId);
-
-                          fetchStudentList(subjectId);
-                        }}
-                        showAlert={showAlert}
-                      />
-                    )}
-                  </>
-                )}
-              </div>
-            </div>
-          </div>
+      <section className="card reports-card">
+        <div className="card-body">
+          <h2 className="card-title">Manual attendance</h2>
+          <p className="text-muted">
+            One attendance record per subject per day.
+          </p>
+          {students.length ? (
+            <ManualAttendancePanel
+              subjectId={subjectId}
+              students={students}
+              showAlert={showAlert}
+              onSaved={() => load(undefined, true)}
+            />
+          ) : (
+            <p className="text-muted">
+              No students enrolled. Contact your administrator.
+            </p>
+          )}
         </div>
-      </div>
+      </section>
     </div>
   );
-};
-
-export default Dashboard;
+}

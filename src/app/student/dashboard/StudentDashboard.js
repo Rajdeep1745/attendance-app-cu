@@ -18,9 +18,7 @@ const getStudentOverview = async (subjectId) => {
   const token = localStorage.getItem("token");
 
   const response = await fetch(
-    `${API_BASE}api/subject/${encodeURIComponent(
-      subjectId,
-    )}/overview`,
+    `${API_BASE}api/subject/${encodeURIComponent(subjectId)}/overview`,
     {
       headers: {
         Authorization: `Bearer ${token}`,
@@ -31,10 +29,7 @@ const getStudentOverview = async (subjectId) => {
   const data = await response.json();
 
   if (!response.ok) {
-    throw new Error(
-      data?.error ||
-        "Failed to load subject overview",
-    );
+    throw new Error(data?.error || "Failed to load subject overview");
   }
 
   return data;
@@ -47,8 +42,7 @@ const StudentDashboard = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  const subjectDetails =
-    getSubjectName(subjectId, details);
+  const subjectDetails = getSubjectName(subjectId, details);
 
   useEffect(() => {
     if (!subjectId) return;
@@ -59,10 +53,7 @@ const StudentDashboard = () => {
       setLoading(true);
 
       try {
-        const data =
-          await getStudentOverview(
-            subjectId,
-          );
+        const data = await getStudentOverview(subjectId);
 
         if (!ignore) {
           setDetails(data);
@@ -87,17 +78,12 @@ const StudentDashboard = () => {
     };
   }, [subjectId]);
 
-  const showSkeleton =
-    useDelayedLoading(
-      loading || !details,
-    );
+  const showSkeleton = useDelayedLoading(loading || !details);
 
   if (error) {
     return (
       <div className="container-fluid dashboard student-dashboard">
-        <div className="alert alert-danger">
-          {error}
-        </div>
+        <div className="alert alert-danger">{error}</div>
       </div>
     );
   }
@@ -106,21 +92,13 @@ const StudentDashboard = () => {
     return <StudentDashboardSkeleton />;
   }
 
-  const myAttendance = Number(
-    details.myAttendance || 0,
-  );
+  const myAttendance = Number(details.myAttendance || 0);
 
-  const threshold = Number(
-    details.threshold || 0,
-  );
+  const threshold = Number(details.threshold || 0);
 
-  const thresholdGap = Number(
-    details.thresholdGap ??
-      myAttendance - threshold,
-  );
+  const thresholdGap = Number(details.thresholdGap ?? myAttendance - threshold);
 
-  const isAboveThreshold =
-    myAttendance >= threshold;
+  const isAboveThreshold = myAttendance >= threshold;
 
   return (
     <div className="container-fluid dashboard student-dashboard">
@@ -129,41 +107,39 @@ const StudentDashboard = () => {
       ------------------------------------------------- */}
 
       <div className="student-dashboard-heading mb-4">
-  <div className="student-subject-heading">
-    <div className="student-subject-heading-icon">
-      <i className="fa-solid fa-book-open"></i>
-    </div>
+        <div className="student-subject-heading">
+          <div className="student-subject-heading-icon">
+            <i className="fa-solid fa-book-open"></i>
+          </div>
 
-    <div className="student-subject-heading-content">
-      <span className="student-subject-heading-label">
-        Current Subject
-      </span>
+          <div className="student-subject-heading-content">
+            <span className="student-subject-heading-label">
+              Current Subject
+            </span>
 
-      <h1 className="student-subject-heading-title">
-        {subjectDetails.name}
-      </h1>
-    </div>
-  </div>
+            <h1 className="student-subject-heading-title">
+              {subjectDetails.name}
+            </h1>
+          </div>
+        </div>
 
-  <div className="student-dashboard-heading-divider"></div>
+        <div className="student-dashboard-heading-divider"></div>
 
-  <div className="student-dashboard-heading-bottom">
-    <div>
-      <h2 className="dashboard-title mb-1">
-        Dashboard
-      </h2>
+        <div className="student-dashboard-heading-bottom">
+          <div>
+            <h2 className="dashboard-title mb-1">Dashboard</h2>
 
-      <p className="dashboard-subtitle mb-0">
-        Your attendance overview for this subject.
-      </p>
-    </div>
+            <p className="dashboard-subtitle mb-0">
+              Your attendance overview for this subject.
+            </p>
+          </div>
 
-    <div className="student-subject-heading-badge">
-      <i className="fa-solid fa-chart-line"></i>
-      <span>Overview</span>
-    </div>
-  </div>
-</div>
+          <div className="student-subject-heading-badge">
+            <i className="fa-solid fa-chart-line"></i>
+            <span>Overview</span>
+          </div>
+        </div>
+      </div>
 
       {/* -------------------------------------------------
           STAT CARDS
@@ -173,13 +149,9 @@ const StudentDashboard = () => {
         <div className="col-md-4">
           <div className="card dashboard-card h-100">
             <div className="card-body stats-card-body">
-              <p className="stats-title">
-                Students in Subject
-              </p>
+              <p className="stats-title">Students in Subject</p>
 
-              <h2 className="stats-value">
-                {details.totalStudents}
-              </h2>
+              <h2 className="stats-value">{details.totalStudents}</h2>
 
               <i className="fa-solid fa-users stats-icon"></i>
             </div>
@@ -189,13 +161,9 @@ const StudentDashboard = () => {
         <div className="col-md-4">
           <div className="card dashboard-card h-100">
             <div className="card-body stats-card-body">
-              <p className="stats-title">
-                Overall Attendance
-              </p>
+              <p className="stats-title">Overall Attendance</p>
 
-              <h2 className="stats-value">
-                {details.avgAttendance}%
-              </h2>
+              <h2 className="stats-value">{details.overallAttendance}%</h2>
 
               <i className="fa-solid fa-chart-simple stats-icon"></i>
             </div>
@@ -205,13 +173,9 @@ const StudentDashboard = () => {
         <div className="col-md-4">
           <div className="card dashboard-card h-100">
             <div className="card-body stats-card-body">
-              <p className="stats-title">
-                Subject Attendance
-              </p>
+              <p className="stats-title">Subject Attendance</p>
 
-              <h2 className="stats-value">
-                {details.myAttendance}%
-              </h2>
+              <h2 className="stats-value">{details.myAttendance}%</h2>
 
               <i className="fa-solid fa-user-check stats-icon"></i>
             </div>
@@ -237,9 +201,7 @@ const StudentDashboard = () => {
                 </div>
 
                 <div>
-                  <h5 className="student-premium-title">
-                    Subject Information
-                  </h5>
+                  <h5 className="student-premium-title">Subject Information</h5>
 
                   <p className="student-premium-subtitle">
                     Your enrollment details
@@ -255,9 +217,7 @@ const StudentDashboard = () => {
                 <div className="student-subject-identity-copy">
                   <span>Currently viewing</span>
 
-                  <strong>
-                    {subjectDetails.name}
-                  </strong>
+                  <strong>{subjectDetails.name}</strong>
                 </div>
               </div>
 
@@ -271,9 +231,7 @@ const StudentDashboard = () => {
                     <div className="student-information-copy">
                       <span>Programme</span>
 
-                      <strong>
-                        {subjectDetails.programme}
-                      </strong>
+                      <strong>{subjectDetails.programme}</strong>
                     </div>
                   </div>
                 )}
@@ -287,9 +245,7 @@ const StudentDashboard = () => {
                     <div className="student-information-copy">
                       <span>Semester</span>
 
-                      <strong>
-                        {subjectDetails.semester}
-                      </strong>
+                      <strong>{subjectDetails.semester}</strong>
                     </div>
                   </div>
                 )}
@@ -302,9 +258,7 @@ const StudentDashboard = () => {
                   <div className="student-information-copy">
                     <span>Teacher</span>
 
-                    <strong>
-                      {details.teacher}
-                    </strong>
+                    <strong>{details.teacher}</strong>
                   </div>
                 </div>
 
@@ -316,9 +270,7 @@ const StudentDashboard = () => {
                   <div className="student-information-copy">
                     <span>Enrolled On</span>
 
-                    <strong>
-                      {details.joinedOn}
-                    </strong>
+                    <strong>{details.joinedOn}</strong>
                   </div>
                 </div>
               </div>
@@ -351,9 +303,7 @@ const StudentDashboard = () => {
 
               <div className="student-threshold-display">
                 <div className="student-threshold-value">
-                  <span>
-                    {details.threshold}
-                  </span>
+                  <span>{details.threshold}</span>
 
                   <small>%</small>
                 </div>
@@ -371,9 +321,7 @@ const StudentDashboard = () => {
 
               <div
                 className={`student-threshold-status ${
-                  isAboveThreshold
-                    ? "is-safe"
-                    : "is-warning"
+                  isAboveThreshold ? "is-safe" : "is-warning"
                 }`}
               >
                 <div className="student-threshold-status-icon">
@@ -387,20 +335,14 @@ const StudentDashboard = () => {
                 </div>
 
                 <div className="student-threshold-status-copy">
-                  <span>
-                    Your attendance
-                  </span>
+                  <span>Your attendance</span>
 
-                  <strong>
-                    {myAttendance}%
-                  </strong>
+                  <strong>{myAttendance}%</strong>
                 </div>
 
                 <div className="student-threshold-gap">
                   <span>
-                    {thresholdGap >= 0
-                      ? "+"
-                      : ""}
+                    {thresholdGap >= 0 ? "+" : ""}
                     {thresholdGap.toFixed(1)}%
                   </span>
 
@@ -416,8 +358,7 @@ const StudentDashboard = () => {
                 <i className="fa-solid fa-circle-info"></i>
 
                 <span>
-                  This threshold is set by your
-                  teacher and cannot be changed
+                  This threshold is set by your teacher and cannot be changed
                   from the student account.
                 </span>
               </div>

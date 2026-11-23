@@ -1,3 +1,4 @@
+import { readStoredJson } from "../../utils/session";
 import { useState } from "react";
 import { NavLink, Navigate, Outlet, useNavigate } from "react-router-dom";
 
@@ -10,7 +11,7 @@ const AdminLayout = () => {
 
   const adminToken = localStorage.getItem("adminToken");
 
-  const adminUser = JSON.parse(localStorage.getItem("adminUser") || "null");
+  const adminUser = readStoredJson("adminUser");
 
   // -------------------------------------------------------
   // AUTHENTICATION
