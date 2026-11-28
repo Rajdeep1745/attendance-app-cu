@@ -16,5 +16,5 @@ root.render(
         </SubjectProvider>
       </AlertProvider>
     </AuthProvider>
-  </React.StrictMode>
+  </React.StrictMode>,
 );

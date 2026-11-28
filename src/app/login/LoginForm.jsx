@@ -1,11 +1,12 @@
 import { useState } from "react";
+import useSingleFlight from "../../hooks/useSingleFlight";
 import "./Auth.css";
 
 const LoginForm = () => {
   const [form, setForm] = useState({ email: "", password: "" });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const handleLogin = async (event) => {
+  const handleLogin = useSingleFlight(async (event) => {
     event.preventDefault();
     if (loading) return;
     setLoading(true);
@@ -32,7 +33,7 @@ const LoginForm = () => {
     } finally {
       setLoading(false);
     }
-  };
+  });
   return (
     <form
       className="premium-auth-form"

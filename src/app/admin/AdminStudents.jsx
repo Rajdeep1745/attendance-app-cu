@@ -2,6 +2,7 @@ import { downloadAccountCredentials } from "../../utils/accountCredentials";
 import { useContext, useEffect, useMemo, useState, useCallback } from "react";
 import AlertContext from "../../context/alert/AlertContext";
 import ConfirmModal from "../../components/confirm/ConfirmModal";
+import useSingleFlight from "../../hooks/useSingleFlight";
 
 import "./Admin.css";
 
@@ -171,7 +172,7 @@ const AdminStudents = () => {
   // SAVE
   // =======================================================
 
-  const handleSave = async () => {
+  const handleSave = useSingleFlight(async () => {
     if (!editingStudent) {
       return;
     }
@@ -230,9 +231,9 @@ const AdminStudents = () => {
     } finally {
       setSaving(false);
     }
-  };
+  });
 
-  const addStudent = async (event) => {
+  const addStudent = useSingleFlight(async (event) => {
     event.preventDefault();
     setSaving(true);
     try {
@@ -279,9 +280,9 @@ const AdminStudents = () => {
     } finally {
       setSaving(false);
     }
-  };
+  });
 
-  const deleteStudent = async () => {
+  const deleteStudent = useSingleFlight(async () => {
     if (!studentPendingDelete) return;
     setDeletingStudent(true);
     try {
@@ -308,7 +309,7 @@ const AdminStudents = () => {
     } finally {
       setDeletingStudent(false);
     }
-  };
+  });
 
   // =======================================================
   // STUDENT CSV TEMPLATE / EXPORT / IMPORT
@@ -434,104 +435,106 @@ const AdminStudents = () => {
     });
   };
 
-  const submitImportRows = async (rows, { fromReview = false } = {}) => {
-    setImporting(true);
-    setImportMessage("");
-    setImportError("");
-    setImportSummary(null);
-    setImportRowResults([]);
+  const submitImportRows = useSingleFlight(
+    async (rows, { fromReview = false } = {}) => {
+      setImporting(true);
+      setImportMessage("");
+      setImportError("");
+      setImportSummary(null);
+      setImportRowResults([]);
 
-    try {
-      const response = await fetch(
-        `${process.env.REACT_APP_BACKEND_URL}api/admin/students/import`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${adminToken}`,
+      try {
+        const response = await fetch(
+          `${process.env.REACT_APP_BACKEND_URL}api/admin/students/import`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${adminToken}`,
+            },
+            body: JSON.stringify({ students: rows }),
           },
-          body: JSON.stringify({ students: rows }),
-        },
-      );
-      const data = await response.json();
-      downloadAccountCredentials(data.rows);
+        );
+        const data = await response.json();
+        downloadAccountCredentials(data.rows);
 
-      const rowErrors = Array.isArray(data.rowErrors) ? data.rowErrors : [];
-      const failedRows = Array.isArray(data.rows)
-        ? data.rows.filter((row) => row.status === "failed")
-        : [];
+        const rowErrors = Array.isArray(data.rowErrors) ? data.rowErrors : [];
+        const failedRows = Array.isArray(data.rows)
+          ? data.rows.filter((row) => row.status === "failed")
+          : [];
 
-      if (!response.ok || rowErrors.length || failedRows.length) {
-        const failures = [...rowErrors, ...failedRows].map((item) => ({
-          row: Number(item.row) || 0,
-          email: item.email || "",
-          error:
-            item.error ||
-            item.message ||
-            data.error ||
-            "Please check this row.",
-        }));
+        if (!response.ok || rowErrors.length || failedRows.length) {
+          const failures = [...rowErrors, ...failedRows].map((item) => ({
+            row: Number(item.row) || 0,
+            email: item.email || "",
+            error:
+              item.error ||
+              item.message ||
+              data.error ||
+              "Please check this row.",
+          }));
 
-        if (failures.length) {
-          // Show only rows the backend identified as inconsistent.
-          // Keep the original CSV row number so the user can locate them.
-          const reviewRows = rows
-            .map((student, index) => {
-              const csvRowNumber = index + 2;
-              const matchingErrors = failures.filter((failure) => {
-                if (failure.row && failure.row === csvRowNumber) return true;
-                // Fall back to email matching if the backend's row numbering differs.
-                return Boolean(
-                  failure.email &&
+          if (failures.length) {
+            // Show only rows the backend identified as inconsistent.
+            // Keep the original CSV row number so the user can locate them.
+            const reviewRows = rows
+              .map((student, index) => {
+                const csvRowNumber = index + 2;
+                const matchingErrors = failures.filter((failure) => {
+                  if (failure.row && failure.row === csvRowNumber) return true;
+                  // Fall back to email matching if the backend's row numbering differs.
+                  return Boolean(
+                    failure.email &&
                     student.email &&
                     failure.email.trim().toLowerCase() ===
                       student.email.trim().toLowerCase(),
-                );
-              });
+                  );
+                });
 
-              return {
-                ...student,
-                _row: csvRowNumber,
-                _errors: [
-                  ...new Set(matchingErrors.map((failure) => failure.error)),
-                ],
-              };
-            })
-            .filter((student) => student._errors.length > 0);
+                return {
+                  ...student,
+                  _row: csvRowNumber,
+                  _errors: [
+                    ...new Set(matchingErrors.map((failure) => failure.error)),
+                  ],
+                };
+              })
+              .filter((student) => student._errors.length > 0);
 
-          setImportReviewRows(reviewRows);
-          setImportReviewErrors(failures);
-          setImportReviewOpen(true);
-          setImportError(
-            data.error ||
-              "Some rows need correction. Review them in the dialog, then submit again.",
+            setImportReviewRows(reviewRows);
+            setImportReviewErrors(failures);
+            setImportReviewOpen(true);
+            setImportError(
+              data.error ||
+                "Some rows need correction. Review them in the dialog, then submit again.",
+            );
+            return;
+          }
+
+          throw new Error(
+            data.error || "Import failed. Please check the CSV and try again.",
           );
-          return;
         }
 
-        throw new Error(
-          data.error || "Import failed. Please check the CSV and try again.",
-        );
+        setImportReviewOpen(false);
+        setImportReviewRows([]);
+        setImportReviewErrors([]);
+        setImportSummary(data.summary || null);
+        setImportRowResults(data.rows || []);
+        setImportMessage(data.message || "Import completed.");
+        setImportError("");
+        await loadStudents();
+      } catch (err) {
+        console.error("STUDENT CSV IMPORT ERROR:", err);
+        setImportError(err.message || "Failed to import students.");
+        if (fromReview) {
+          setImportReviewOpen(true);
+        }
+      } finally {
+        setImporting(false);
       }
-
-      setImportReviewOpen(false);
-      setImportReviewRows([]);
-      setImportReviewErrors([]);
-      setImportSummary(data.summary || null);
-      setImportRowResults(data.rows || []);
-      setImportMessage(data.message || "Import completed.");
-      setImportError("");
-      await loadStudents();
-    } catch (err) {
-      console.error("STUDENT CSV IMPORT ERROR:", err);
-      setImportError(err.message || "Failed to import students.");
-      if (fromReview) {
-        setImportReviewOpen(true);
-      }
-    } finally {
-      setImporting(false);
-    }
-  };
+    },
+  );
 
   const handleImportFile = async (event) => {
     const file = event.target.files?.[0];
@@ -1107,6 +1110,7 @@ const AdminStudents = () => {
               <label>
                 Institution
                 <input
+                  required
                   value={newStudent.institution}
                   onChange={(e) =>
                     setNewStudent((p) => ({

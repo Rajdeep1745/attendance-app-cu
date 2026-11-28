@@ -21,7 +21,7 @@ CREATE TABLE users (
 
     department TEXT,
 
-    institution TEXT,
+    institution TEXT NOT NULL CHECK (LENGTH(BTRIM(institution)) > 0),
 
     role TEXT NOT NULL DEFAULT 'student'
         CHECK (role IN ('teacher', 'student')),

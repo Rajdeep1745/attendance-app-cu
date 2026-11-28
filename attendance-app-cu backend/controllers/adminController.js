@@ -1157,8 +1157,17 @@ exports.importStudents = async (req, res) => {
       });
     };
 
-    if (!name || !email || !rollNo || !program || !row.semester) {
-      fail("name, email, roll_no, program, and semester are required.");
+    if (
+      !name ||
+      !email ||
+      !institution ||
+      !rollNo ||
+      !program ||
+      !row.semester
+    ) {
+      fail(
+        "name, email, institution, roll_no, program, and semester are required.",
+      );
       continue;
     }
 
@@ -1358,9 +1367,9 @@ exports.importTeachers = async (req, res) => {
   for (let i = 0; i < rows.length; i++) {
     const email = normalizeEmail(rows[i]?.email);
 
-    if (!rows[i]?.name?.trim?.() || !email) {
+    if (!rows[i]?.name?.trim?.() || !email || !rows[i]?.institution?.trim?.()) {
       return res.status(400).json({
-        error: `Row ${i + 2}: name and email are required.`,
+        error: `Row ${i + 2}: name, email, and institution are required.`,
       });
     }
 
@@ -1611,13 +1620,14 @@ exports.updateTeacher = async (req, res) => {
   const { name, email, department, institution } = req.body;
 
   const cleanName = String(name || "").trim();
+  const cleanInstitution = String(institution || "").trim();
   const cleanEmail = String(email || "")
     .trim()
     .toLowerCase();
 
-  if (!cleanName || !cleanEmail) {
+  if (!cleanName || !cleanEmail || !cleanInstitution) {
     return res.status(400).json({
-      error: "Name and email are required.",
+      error: "Name, email, and institution are required.",
     });
   }
 
@@ -1645,7 +1655,7 @@ exports.updateTeacher = async (req, res) => {
         cleanName,
         cleanEmail,
         String(department || "").trim() || null,
-        String(institution || "").trim() || null,
+        cleanInstitution,
         teacherId,
       ],
     );

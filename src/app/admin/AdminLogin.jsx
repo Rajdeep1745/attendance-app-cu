@@ -2,6 +2,7 @@ import { useState, useContext } from "react";
 import { useNavigate } from "react-router-dom";
 
 import AlertContext from "../../context/alert/AlertContext";
+import useSingleFlight from "../../hooks/useSingleFlight";
 
 import "./Admin.css";
 
@@ -24,7 +25,7 @@ const AdminLogin = () => {
     });
   };
 
-  const handleLogin = async (e) => {
+  const handleLogin = useSingleFlight(async (e) => {
     e.preventDefault();
 
     if (loading) {
@@ -69,7 +70,7 @@ const AdminLogin = () => {
     } finally {
       setLoading(false);
     }
-  };
+  });
 
   return (
     <div className="admin-login-page">

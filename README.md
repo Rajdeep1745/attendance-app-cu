@@ -25,7 +25,7 @@ Root `.env` uses the origin with a trailing slash, without `/api`:
 
 ```dotenv
 PORT=3000
-REACT_APP_BACKEND_URL=http://localhost:5000/
+REACT_APP_BACKEND_URL=/
 ```
 
 Backend `.env`:
@@ -42,10 +42,9 @@ ADMIN_EMAIL=admin@example.com
 ADMIN_PASSWORD=replace-locally
 DEFAULT_ACCOUNT_PASSWORD=12345678
 PORT=5000
-CORS_ORIGINS=http://localhost:3000,http://localhost:8080
 ```
 
-Keep secrets out of React variables. Production requires explicit CORS_ORIGINS, HTTPS and intended API addresses. Native mobile requests have no browser Origin. Development defaults allow localhost/127.0.0.1 ports 3000 and 8080. Auth attempts are throttled in memory; use a shared store for multiple API processes.
+Keep secrets out of React variables. The website calls `/api` on its own origin: the CRA development proxy forwards it to port 5000; a production reverse proxy must forward `/api` to port 5000. Restart `npm start` after changing proxy configuration. The API no longer restricts browser origins; JWT authentication, HTTPS and network access controls remain necessary. Auth attempts are throttled in memory; use a shared store for multiple API processes.
 
 For a **new empty database**, create the database/login and run:
 
@@ -69,7 +68,7 @@ The local account-security/semester migration has been applied. The app's DB rol
 npm run both
 ```
 
-This starts React at localhost:3000 and API at localhost:5000 by default. `/landing` offers login and `/admin/login` is the admin console. Separate processes: `npm start` and `npm run backend`.
+This starts React at port 3000 and API at port 5000. Other devices can open the VM's network name or address on port 3000 for testing. `/landing` offers login and `/admin/login` is the admin console. Separate processes: `npm start` and `npm run backend`. Use the production build and HTTPS reverse proxy for regular campus access; see [network deployment](docs/network-deployment.md).
 
 Python is **not required for the active manual workflow**. Its launch commands remain `npm run face-service` (Windows) and `npm run with-face-service` (all three processes). Existing recognition upload/model contracts remain documented in the handover and have not been repaired or recalibrated.
 
@@ -77,7 +76,7 @@ Python is **not required for the active manual workflow**. Its launch commands r
 
 1. Configure academic options in the database.
 2. Log in as admin; add/import student or teacher accounts using the existing forms/CSV templates in [public/data](public/data).
-3. New accounts use `DEFAULT_ACCOUNT_PASSWORD`, set to **12345678**. Creation also downloads `new-account-credentials.csv` with the initial credentials. Save/share it securely; existing-account updates preserve passwords and do not return credentials.
+3. New accounts use the shared initial password `12345678`. Creation downloads `new-account-credentials.csv` with the initial credentials. Save/share it securely; existing-account updates preserve passwords and do not return credentials.
 4. Users can sign in immediately with the administrator-provided password. Password changes are optional and keep users signed in; existing JWTs remain valid until normal expiry.
 5. Create database subjects and assign teachers; matching students enroll automatically.
 6. Teachers select a subject/date, mark every enrolled student and save. Existing dates are editable; manual records/summary updates commit together.

@@ -1,6 +1,7 @@
 import { downloadAccountCredentials } from "../../utils/accountCredentials";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import ConfirmModal from "../../components/confirm/ConfirmModal";
+import useSingleFlight from "../../hooks/useSingleFlight";
 import "./Admin.css";
 
 const API = `${process.env.REACT_APP_BACKEND_URL}api/admin`;
@@ -70,6 +71,7 @@ export default function AdminTeachers() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [teacherPendingDelete, setTeacherPendingDelete] = useState(null);
+  const [deletingTeacher, setDeletingTeacher] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [reviewRows, setReviewRows] = useState([]);
@@ -140,7 +142,7 @@ export default function AdminTeachers() {
     setNotice("");
   };
 
-  const saveTeacher = async (e) => {
+  const saveTeacher = useSingleFlight(async (e) => {
     e.preventDefault();
     if (!editingTeacher && !addingTeacher) return;
     setSaving(true);
@@ -191,12 +193,12 @@ export default function AdminTeachers() {
     } finally {
       setSaving(false);
     }
-  };
+  });
 
-  const deleteTeacher = async () => {
+  const deleteTeacher = useSingleFlight(async () => {
     const teacher = teacherPendingDelete;
     if (!teacher) return;
-    setTeacherPendingDelete(null);
+    setDeletingTeacher(true);
     setError("");
     setNotice("");
     try {
@@ -206,12 +208,15 @@ export default function AdminTeachers() {
       );
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "Could not delete teacher.");
+      setTeacherPendingDelete(null);
       setNotice(data.message || `Deleted ${teacher.name}.`);
       await loadTeachers();
     } catch (e) {
       setError(e.message);
+    } finally {
+      setDeletingTeacher(false);
     }
-  };
+  });
   const exportTeachers = async () => {
     try {
       const res = await fetch(`${API}/teachers/export`, { headers });
@@ -225,7 +230,7 @@ export default function AdminTeachers() {
       setError(e.message);
     }
   };
-  const importRows = async (rows) => {
+  const importRows = useSingleFlight(async (rows) => {
     setSaving(true);
     setError("");
     setNotice("");
@@ -275,7 +280,7 @@ export default function AdminTeachers() {
     } finally {
       setSaving(false);
     }
-  };
+  });
   const onFile = async (e) => {
     const file = e.target.files?.[0];
     e.target.value = "";
@@ -504,6 +509,7 @@ export default function AdminTeachers() {
               <label>
                 Institution
                 <input
+                  required
                   value={editForm.institution}
                   onChange={(e) =>
                     setEditForm((p) => ({ ...p, institution: e.target.value }))
@@ -608,6 +614,7 @@ export default function AdminTeachers() {
         confirmText="Delete teacher"
         onCancel={() => setTeacherPendingDelete(null)}
         onConfirm={deleteTeacher}
+        busy={deletingTeacher}
       />
     </section>
   );

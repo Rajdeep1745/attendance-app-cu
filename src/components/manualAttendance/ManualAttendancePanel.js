@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import PremiumDatePicker from "../premiumDatePicker/PremiumDatePicker";
+import useSingleFlight from "../../hooks/useSingleFlight";
 import "./ManualAttendancePanel.css";
 
 const formatLocalDate = (date = new Date()) => {
@@ -25,7 +26,6 @@ const ManualAttendancePanel = ({
    * Example:
    * subjectId = "bt1_phy"
    */
-
 
   const today = formatLocalDate();
 
@@ -70,15 +70,11 @@ const ManualAttendancePanel = ({
         const data = await res.json();
 
         if (!res.ok) {
-          throw new Error(
-            data?.error || "Failed to load attendance",
-          );
+          throw new Error(data?.error || "Failed to load attendance");
         }
 
         if (!Array.isArray(data)) {
-          throw new Error(
-            "Invalid attendance data received from server",
-          );
+          throw new Error("Invalid attendance data received from server");
         }
 
         if (ignore) return;
@@ -101,9 +97,7 @@ const ManualAttendancePanel = ({
 
         for (const student of students) {
           const existing = data.find(
-            (row) =>
-              String(row.studentId) ===
-              String(student.id),
+            (row) => String(row.studentId) === String(student.id),
           );
 
           nextMap[student.id] = {
@@ -116,9 +110,7 @@ const ManualAttendancePanel = ({
              * every enrolled student.
              */
             present:
-              typeof existing?.present === "boolean"
-                ? existing.present
-                : false,
+              typeof existing?.present === "boolean" ? existing.present : false,
           };
         }
 
@@ -130,10 +122,7 @@ const ManualAttendancePanel = ({
             err,
           );
 
-          setError(
-            err.message ||
-              "Failed to load attendance",
-          );
+          setError(err.message || "Failed to load attendance");
         }
       } finally {
         if (!ignore) {
@@ -182,7 +171,7 @@ const ManualAttendancePanel = ({
   // SAVE ATTENDANCE
   // ---------------------------------------------------------
 
-  const handleSave = async () => {
+  const handleSave = useSingleFlight(async () => {
     if (!subjectId || !students.length) {
       return;
     }
@@ -194,9 +183,7 @@ const ManualAttendancePanel = ({
       const token = localStorage.getItem("token");
 
       if (!token) {
-        throw new Error(
-          "Authentication token not found",
-        );
+        throw new Error("Authentication token not found");
       }
 
       /*
@@ -214,9 +201,7 @@ const ManualAttendancePanel = ({
 
       const attendance = students.map((student) => ({
         student_id: student.id,
-        present: Boolean(
-          attendanceMap[student.id]?.present,
-        ),
+        present: Boolean(attendanceMap[student.id]?.present),
       }));
 
       const res = await fetch(
@@ -239,17 +224,10 @@ const ManualAttendancePanel = ({
       const data = await res.json();
 
       if (!res.ok) {
-        throw new Error(
-          data?.error ||
-            "Failed to save attendance",
-        );
+        throw new Error(data?.error || "Failed to save attendance");
       }
 
-      showAlert?.(
-        "Saved",
-        "Manual attendance saved successfully",
-        "success",
-      );
+      showAlert?.("Saved", "Manual attendance saved successfully", "success");
 
       /*
        * Let the dashboard refresh:
@@ -260,34 +238,27 @@ const ManualAttendancePanel = ({
        */
       onSaved?.();
     } catch (err) {
-      console.error(
-        "[ManualAttendancePanel] Save error:",
-        err,
-      );
+      console.error("[ManualAttendancePanel] Save error:", err);
 
-      setError(
-        err.message ||
-          "Failed to save attendance",
-      );
+      setError(err.message || "Failed to save attendance");
 
       showAlert?.(
         "Error",
-        err.message ||
-          "Failed to save attendance",
+        err.message || "Failed to save attendance",
         "danger",
       );
     } finally {
       setSaving(false);
     }
-  };
+  });
 
   // ---------------------------------------------------------
   // PRESENT COUNT
   // ---------------------------------------------------------
 
-  const presentCount = Object.values(
-    attendanceMap,
-  ).filter((entry) => entry.present).length;
+  const presentCount = Object.values(attendanceMap).filter(
+    (entry) => entry.present,
+  ).length;
 
   // ---------------------------------------------------------
   // RENDER
@@ -309,8 +280,7 @@ const ManualAttendancePanel = ({
 
         <div className="col-sm-7 d-flex align-items-end">
           <div className="manual-summary-pill">
-            {presentCount}/{students.length}{" "}
-            students marked present
+            {presentCount}/{students.length} students marked present
           </div>
         </div>
       </div>
@@ -330,7 +300,6 @@ const ManualAttendancePanel = ({
       {loading ? (
         <div className="text-muted small py-2">
           <span className="spinner-border spinner-border-sm me-2"></span>
-
           Loading attendance for the selected date...
         </div>
       ) : (
@@ -339,18 +308,14 @@ const ManualAttendancePanel = ({
             {/* HEADER */}
 
             <div className="d-flex justify-content-between align-items-center mb-2">
-              <span className="fw-semibold small">
-                Student List
-              </span>
+              <span className="fw-semibold small">Student List</span>
 
               <div className="d-flex gap-2">
                 <button
                   type="button"
                   className="btn btn-outline-success btn-xs"
                   disabled={saving}
-                  onClick={() =>
-                    setAllStudents(true)
-                  }
+                  onClick={() => setAllStudents(true)}
                 >
                   Mark All Present
                 </button>
@@ -359,9 +324,7 @@ const ManualAttendancePanel = ({
                   type="button"
                   className="btn btn-outline-danger btn-xs"
                   disabled={saving}
-                  onClick={() =>
-                    setAllStudents(false)
-                  }
+                  onClick={() => setAllStudents(false)}
                 >
                   Mark All Absent
                 </button>
@@ -372,36 +335,23 @@ const ManualAttendancePanel = ({
 
             <div className="manual-attendance-list">
               {students.map((student) => {
-                const isPresent = Boolean(
-                  attendanceMap[student.id]
-                    ?.present,
-                );
+                const isPresent = Boolean(attendanceMap[student.id]?.present);
 
                 return (
                   <div
                     key={student.id}
                     className={`manual-attendance-row ${
-                      isPresent
-                        ? "present"
-                        : "absent"
+                      isPresent ? "present" : "absent"
                     }`}
-                    onClick={() =>
-                      !saving &&
-                      toggleStudent(student.id)
-                    }
+                    onClick={() => !saving && toggleStudent(student.id)}
                   >
                     {/* AVATAR */}
 
                     <div className="manual-attendance-avatar">
                       {student.avatar ? (
-                        <img
-                          src={student.avatar}
-                          alt={student.name}
-                        />
+                        <img src={student.avatar} alt={student.name} />
                       ) : (
-                        student.name
-                          ?.charAt(0)
-                          ?.toUpperCase() || "?"
+                        student.name?.charAt(0)?.toUpperCase() || "?"
                       )}
                     </div>
 
@@ -422,21 +372,15 @@ const ManualAttendancePanel = ({
                     <div className="manual-attendance-toggle">
                       <span
                         className={`badge ${
-                          isPresent
-                            ? "bg-success"
-                            : "bg-danger"
+                          isPresent ? "bg-success" : "bg-danger"
                         }`}
                       >
-                        {isPresent
-                          ? "Present"
-                          : "Absent"}
+                        {isPresent ? "Present" : "Absent"}
                       </span>
 
                       <i
                         className={`fa fa-toggle-${
-                          isPresent
-                            ? "on text-success"
-                            : "off text-secondary"
+                          isPresent ? "on text-success" : "off text-secondary"
                         } ms-2`}
                       ></i>
                     </div>
@@ -450,24 +394,17 @@ const ManualAttendancePanel = ({
             <button
               type="button"
               className="btn btn-success btn-sm w-100 mt-3"
-              disabled={
-                saving ||
-                loading ||
-                !students.length ||
-                !subjectId
-              }
+              disabled={saving || loading || !students.length || !subjectId}
               onClick={handleSave}
             >
               {saving ? (
                 <>
                   <span className="spinner-border spinner-border-sm me-2"></span>
-
                   Saving...
                 </>
               ) : (
                 <>
                   <i className="fa fa-save me-2"></i>
-
                   Submit Attendance
                 </>
               )}

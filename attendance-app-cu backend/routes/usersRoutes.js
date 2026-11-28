@@ -7,7 +7,7 @@ const { profileImageUpload } = require("../middleware/uploadMiddleware");
 const {
   getCurrentUser,
   updateProfile,
-  updateTeacherAvatar,
+  updateProfileAvatar,
   changePassword,
 } = require("../controllers/usersController");
 
@@ -27,13 +27,13 @@ router.get("/me", auth, getCurrentUser);
 // UPDATE profile
 router.patch("/me", auth, updateProfile);
 
-// UPDATE teacher profile photo
+// UPDATE profile photo
 router.patch(
   "/me/avatar",
   auth,
-  roleMiddleware("teacher"),
+  roleMiddleware("teacher", "student"),
   uploadProfileAvatar,
-  updateTeacherAvatar,
+  updateProfileAvatar,
 );
 
 // CHANGE PASSWORD

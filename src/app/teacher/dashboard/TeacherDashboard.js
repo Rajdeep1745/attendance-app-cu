@@ -8,6 +8,7 @@ import SubjectContext from "../../../context/subject/SubjectContext";
 import AlertContext from "../../../context/alert/AlertContext";
 import ManualAttendancePanel from "../../../components/manualAttendance/ManualAttendancePanel";
 import { TeacherDashboardSkeleton } from "../../../components/skeletons/Skeletons";
+import useSingleFlight from "../../../hooks/useSingleFlight";
 import "./TeacherDashboard.css";
 
 export default function TeacherDashboard() {
@@ -63,7 +64,7 @@ export default function TeacherDashboard() {
   useEffect(() => {
     setThreshold(Number(activeSubject?.threshold ?? 75));
   }, [activeSubject]);
-  const saveThreshold = async () => {
+  const saveThreshold = useSingleFlight(async () => {
     if (!Number.isInteger(threshold) || threshold < 0 || threshold > 100) {
       setError("Threshold must be an integer between 0 and 100");
       return;
@@ -92,7 +93,7 @@ export default function TeacherDashboard() {
     } finally {
       setSaving(false);
     }
-  };
+  });
   if (loading) return <TeacherDashboardSkeleton />;
   return (
     <div className="container-fluid dashboard page-enter">

@@ -1,6 +1,7 @@
 import { useCallback, useContext, useEffect, useMemo, useState } from "react";
 import AlertContext from "../../context/alert/AlertContext";
 import ConfirmModal from "../../components/confirm/ConfirmModal";
+import useSingleFlight from "../../hooks/useSingleFlight";
 
 import "./Admin.css";
 
@@ -26,6 +27,7 @@ const AdminSubjects = () => {
     semester: "",
   });
   const [savingSubject, setSavingSubject] = useState(false);
+  const [deletingSubject, setDeletingSubject] = useState(false);
   const [subjectPendingDelete, setSubjectPendingDelete] = useState(null);
   const { showAlert } = useContext(AlertContext);
   const programmeOptions = academicProgrammes.map((item) => item.program);
@@ -164,7 +166,7 @@ const AdminSubjects = () => {
   // ASSIGN TEACHER
   // =======================================================
 
-  const saveTeacher = async () => {
+  const saveTeacher = useSingleFlight(async () => {
     if (!teacherModal || !selectedTeacher) {
       return;
     }
@@ -217,13 +219,13 @@ const AdminSubjects = () => {
     } finally {
       setSavingTeacher(false);
     }
-  };
+  });
 
   // =======================================================
   // REMOVE TEACHER
   // =======================================================
 
-  const removeTeacher = async () => {
+  const removeTeacher = useSingleFlight(async () => {
     if (!teacherModal) {
       return;
     }
@@ -268,7 +270,7 @@ const AdminSubjects = () => {
     } finally {
       setSavingTeacher(false);
     }
-  };
+  });
 
   const openCreateSubject = () => {
     setEditingSubject(null);
@@ -287,7 +289,7 @@ const AdminSubjects = () => {
     setSubjectEditorOpen(true);
   };
 
-  const saveSubject = async (event) => {
+  const saveSubject = useSingleFlight(async (event) => {
     event.preventDefault();
     setSavingSubject(true);
     try {
@@ -318,11 +320,12 @@ const AdminSubjects = () => {
     } finally {
       setSavingSubject(false);
     }
-  };
+  });
 
-  const deleteSubject = async () => {
+  const deleteSubject = useSingleFlight(async () => {
     if (!subjectPendingDelete) return;
     const subject = subjectPendingDelete;
+    setDeletingSubject(true);
     try {
       const response = await fetch(
         `${process.env.REACT_APP_BACKEND_URL}api/admin/subjects/${encodeURIComponent(subject.subject_id)}`,
@@ -345,8 +348,10 @@ const AdminSubjects = () => {
       );
     } catch (err) {
       showAlert("Error", err.message, "danger");
+    } finally {
+      setDeletingSubject(false);
     }
-  };
+  });
 
   // =======================================================
   // CLEAR FILTERS
@@ -796,6 +801,7 @@ const AdminSubjects = () => {
         confirmText="Delete subject"
         onCancel={() => setSubjectPendingDelete(null)}
         onConfirm={deleteSubject}
+        busy={deletingSubject}
       />
     </div>
   );
@@ -856,7 +862,7 @@ const AdminSubjectStudentsModal = ({
   // TOGGLE ENROLLMENT
   // =======================================================
 
-  const toggleEnrollment = async (student) => {
+  const toggleEnrollment = useSingleFlight(async (student) => {
     setSavingStudent(student.id);
 
     try {
@@ -910,7 +916,7 @@ const AdminSubjectStudentsModal = ({
     } finally {
       setSavingStudent(null);
     }
-  };
+  });
 
   return (
     <div className="admin-modal-backdrop" onMouseDown={onClose}>
@@ -980,7 +986,7 @@ const AdminSubjectStudentsModal = ({
                       : "admin-enroll-button"
                   }
                   onClick={() => toggleEnrollment(student)}
-                  disabled={savingStudent === student.id}
+                  disabled={savingStudent !== null}
                 >
                   {savingStudent === student.id
                     ? "..."

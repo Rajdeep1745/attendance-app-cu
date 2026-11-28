@@ -128,6 +128,8 @@ exports.updateProfile = async (req, res) => {
       (value) => value != null && typeof value !== "string",
     ) ||
     (name !== undefined && !name.trim()) ||
+    typeof institution !== "string" ||
+    !institution.trim() ||
     (defaultThreshold !== undefined && !isThreshold(defaultThreshold)) ||
     (defaultMode !== undefined && defaultMode !== "manual")
   ) {
@@ -166,7 +168,7 @@ exports.updateProfile = async (req, res) => {
       [
         name ?? null,
         department ?? null,
-        institution ?? null,
+        institution.trim(),
         avatar !== undefined ? avatar : null,
         userId,
       ],
@@ -222,14 +224,14 @@ exports.updateProfile = async (req, res) => {
 };
 
 // ---------------------------------------------------------
-// UPDATE TEACHER AVATAR
+// UPDATE PROFILE AVATAR
 // ---------------------------------------------------------
 
-exports.updateTeacherAvatar = async (req, res) => {
+exports.updateProfileAvatar = async (req, res) => {
   try {
-    if (req.user.role !== "teacher") {
+    if (!["teacher", "student"].includes(req.user.role)) {
       return res.status(403).json({
-        error: "Only teachers can update teacher profile photos",
+        error: "Only teachers and students can update profile photos",
       });
     }
 
@@ -264,10 +266,10 @@ exports.updateTeacherAvatar = async (req, res) => {
 
     return res.json(result.rows[0]);
   } catch (err) {
-    console.error("UPDATE TEACHER AVATAR ERROR:", err);
+    console.error("UPDATE PROFILE AVATAR ERROR:", err);
 
     return res.status(500).json({
-      error: "Failed to update teacher profile photo",
+      error: "Failed to update profile photo",
     });
   }
 };

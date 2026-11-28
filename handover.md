@@ -1,5 +1,17 @@
 # Smart Attendance — website and backend handover
 
+## Network/security update (2026-11-28)
+
+For the current college LAN setup and release steps, follow [docs/network-deployment.md](docs/network-deployment.md). The website now uses same-origin `/api` with a CRA development proxy. Production API binding defaults to loopback; the HTTPS reverse proxy exposes the service. API responses use `Cache-Control: no-store` and Express no longer advertises its framework. New admin-imported accounts continue to use `DEFAULT_ACCOUNT_PASSWORD=12345678`, as requested. Existing passwords and sessions are unchanged. Student and teacher profile photo uploads share the authenticated `/api/users/me/avatar` route. The profile photo file size check was removed; accepted types remain JPEG, PNG and WebP.
+
+Profile updates and admin student/teacher imports or teacher updates now require a nonblank Institution. A fresh schema enforces this in `users`; no existing database was rewritten because historical blank institutions need their actual values. The mobile profile exposes this field and checks persisted avatars by reading `/api/users/me` after upload. Redeploy and restart the VM backend to activate student photo uploads and the Institution validation.
+
+The website now sends student photos through the same multipart `/api/users/me/avatar` route as teacher photos, immediately on selection. Its old student path embedded the image as a data URL in a later JSON profile update, which could exceed the separate JSON body limit or fail the required Institution validation. Profile saves no longer resend avatars, and upload/profile errors display the API message to identify a remaining deployed-server failure.
+
+The API no longer maintains a browser-origin allowlist. Express uses unrestricted CORS response headers so browser requests from any origin can reach the normal JWT and role checks. CRA uses its simple same-origin `/api` development proxy again; production still uses the VM HTTPS reverse proxy. This removes the origin-based 403 that blocked profile photo uploads.
+
+Active website mutations use `useSingleFlight` to reject repeat clicks while a request is pending. This covers profile changes, manual attendance, teacher thresholds, admin accounts, imports, subjects and enrollment. Buttons keep their existing saving states; profile saves and delete confirmations now show a busy state too.
+
 ## Start here
 
 Current policy: public signup is closed; only administrators create accounts. Manual attendance is active, one subject/date record per day. Programme/semester choices come from database tables only. Matching academic updates re-enroll students, as requested. Face-recognition code remains retained and hidden from normal entry points; its issues are deferred in [ISSUES_REVIEW.md](ISSUES_REVIEW.md).
@@ -15,7 +27,7 @@ Read [README.md](README.md) for setup and the sibling [mobile handover](../atten
 - Manual/override saves validate UUIDs, dates, real booleans and unique IDs, lock subject/student rows, and save records/aggregates transactionally through services/attendanceService.js.
 - Student deletion refreshes enrollment counts and daily aggregates in the same transaction.
 - Student subject responses now include DB program/semester. Overview separates overallAttendance from subjectAverage; avgAttendance aliases the actual subject average.
-- JSON requests are bounded at 5 MB; browser CORS uses an allowlist; authentication has bounded process-local throttling; PORT is configurable. Browser layout JSON parsing is guarded.
+- JSON requests are bounded at 5 MB; browser origins are unrestricted; authentication has bounded process-local throttling; PORT is configurable. Browser layout JSON parsing is guarded.
 - Backend startup runs pending versioned migrations transactionally before listening, skips applied versions, and fails closed on a migration error. db:migrate remains an optional manual command. The account-security fields and removal of the separate student semester cap were applied to the local DB. The app role lacks REFERENCES privileges on academic tables: their owner must run db/admin/academic_constraints.sql for existing-database composite FKs. Active controllers validate against DB options regardless; fresh bootstrap includes those FKs.
 - npm run both starts website/API only; with-face-service additionally starts Python. Recognition internals were not changed.
 
@@ -61,7 +73,7 @@ All backend paths in this document are relative to `attendance-app-cu backend/` 
 | Face registration   | `src/components/faceRegisterModal/FaceRegisterModal.js`, reused by roster/profile                                                                           |
 | Shared UI           | `components/{alert,confirm,skeletons,studentModal,studentDetailsModal,premiumDatePicker}/`; `hooks/useDelayedLoading.js` delays skeletons 140 ms by default |
 | Public assets       | `public/data/*_import_template.csv`, images, manifest, `public/index.html`                                                                                  |
-| API startup         | `server.js`: route mounts, CORS/JSON, health, API 404, errors, configurable PORT (default 5000)                                                             |
+| API startup         | `server.js`: route mounts, JSON parsing, health, API 404, errors, configurable PORT (default 5000)                                                            |
 | DB                  | `config/db.js`, `scripts/initDb.js`, `db/schema.sql`                                                                                                        |
 | API boundaries      | `routes/` and `middleware/{authMiddleware,roleMiddleware,uploadMiddleware}.js`                                                                              |
 | Business logic      | `controllers/{auth,users,academic,subject,student,attendance,face,admin}Controller.js`                                                                      |
@@ -137,7 +149,7 @@ Startup requires `JWT_SECRET`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD`. No fallback 
 | `POST /api/auth/login`                                 | `{email,password}` → `{token,user:{id,name,email,role,avatar}}`                                                                                                      |
 | `GET /api/users/me`                                    | Flat profile with DB-derived student attendance_target; teacher `default_mode/default_threshold`; student `student_id/roll_no/face_registered/attendance_percentage` |
 | `PATCH /api/users/me`                                  | `{name,department,institution,avatar,defaultMode,defaultThreshold}` as needed; teacher preferences only apply to teacher                                             |
-| `PATCH /api/users/me/avatar`                           | Teacher multipart `avatar`, JPEG/PNG/WebP ≤5 MiB → updated user with avatar                                                                                          |
+| `PATCH /api/users/me/avatar`                           | Teacher/student multipart `avatar`, JPEG/PNG/WebP ≤5 MiB → updated user with avatar                                                                                  |
 | `PATCH /api/users/me/password`                         | `{currentPassword,newPassword}`; new password 8–128 chars and different                                                                                              |
 | `GET /api/subject/teacher`                             | Assigned subjects as DB-shaped array with subject_id/program                                                                                                         |
 | `GET /api/subject/student`                             | Enrollments as `{subjectId,name,threshold,totalStudents,teacher,joinedOn}[]`                                                                                         |
@@ -177,7 +189,7 @@ All require admin role except `POST /api/admin/login` (email/password → token/
 
 Lists wrap arrays in students/teachers/subjects; detail mutations commonly wrap student/teacher/subject. Enrollment list returns eligible students and an enrolled flag. Browser parses CSV to JSON for imports; exports return JSON that the browser converts to CSV. Templates are in public/data.
 
-Student import requires name,email,roll_no,program,semester; department/institution/avatar optional. Teacher import requires name/email; department/institution optional. Both cap at 2,000 rows and reject duplicate emails up front. Same-role existing accounts retain passwords; role conflicts are rejected. New accounts use the configured default password 12345678, downloaded by the admin UI; password changes are optional. Existing-account updates preserve their passwords. Each row uses its own transaction, permitting partial success and row summaries. Teacher import/export now has one authoritative implementation.
+Student import requires name,email,institution,roll_no,program,semester; department/avatar optional. Teacher import requires name,email,institution; department optional. Both cap at 2,000 rows and reject duplicate emails up front. Same-role existing accounts retain passwords; role conflicts are rejected. New accounts use the configured default password 12345678, downloaded by the admin UI; password changes are optional. Existing-account updates preserve their passwords. Each row uses its own transaction, permitting partial success and row summaries. Teacher import/export now has one authoritative implementation.
 
 ## Face registration and recognition
 
@@ -223,7 +235,7 @@ start.ps1 creates a Python 3.10 venv, attempts the bundled legacy dlib installat
 
 ## Configuration and startup
 
-Use README for complete commands. Root .env uses REACT_APP_BACKEND_URL=http://localhost:5000/ (trailing slash; omit /api). Backend .env uses DB_HOST,DB_PORT,DB_NAME,DB_USER,DB_PASSWORD,JWT_SECRET,ADMIN_EMAIL,ADMIN_PASSWORD,FACE_SERVICE_URL,FACE_SERVICE_TIMEOUT. DB pool defaults localhost:5432, max 20, idle 30 seconds, connect timeout 5 seconds. PORT defaults to 5000. CORS_ORIGINS is a comma-separated browser allowlist and is required in production. No SSL configuration is supplied by config/db.js.
+Use README for complete commands. Root .env uses REACT_APP_BACKEND_URL=/ (trailing slash; omit /api). Backend .env uses DB_HOST,DB_PORT,DB_NAME,DB_USER,DB_PASSWORD,JWT_SECRET,ADMIN_EMAIL,ADMIN_PASSWORD,FACE_SERVICE_URL,FACE_SERVICE_TIMEOUT. DB pool defaults localhost:5432, max 20, idle 30 seconds, connect timeout 5 seconds. PORT defaults to 5000. No browser-origin configuration is needed. No SSL configuration is supplied by config/db.js.
 
 Root scripts: start (CRA), backend, both (web/API), face-service (PowerShell), with-face-service (all three), build, test, eject. Backend scripts: start, dev, db:init, db:migrate. React values are baked at start/build; restart after changes. Never expose DB/admin/JWT secrets through REACT_APP variables.
 
@@ -245,7 +257,7 @@ The face pipeline sections above describe retained inactive code. Its recognitio
 - Flutter analyze --no-pub: no issues; existing flutter test --no-pub: 1 widget test passed.
 - Android debug APK: built successfully; release signing/identity still requires user configuration. Existing AGP/Kotlin future-support warnings remain documented, without a dependency upgrade in this task.
 - Backend JavaScript syntax checks, documentation links, formatting and diff whitespace checks: passed.
-- Local API checks: signup 403; invalid login types 400; configured admin login/list reads 200; academic options 200; unapproved CORS origin 403. No attendance records/accounts were created or deleted during verification.
+- Local API checks: signup 403; invalid login types 400; configured admin login/list reads 200; academic options 200. No attendance records/accounts were created or deleted during verification.
 - Website and Flutter web login interfaces were visually reviewed; website invalid-login feedback was checked. No physical Android/iOS device was connected; full device/manual-save acceptance remains to be performed.
 - No new or modified test code; recognition source files remain unchanged. Existing data was preserved; the applied migration changes schema/security fields only.
 
@@ -257,6 +269,6 @@ Pending versioned migrations now run before the API listens; failures stop start
 
 Token versioning is fully removed from active authentication and password updates. Migration 003 removes its database column; historical migrations are retained unchanged. Existing JWT signatures/expiry and account/role validation still apply; changing a password no longer invalidates existing sessions or signs out the current client. New admin-created accounts default to 12345678 via DEFAULT_ACCOUNT_PASSWORD; existing passwords are never reset by this update. Optional password changes and closed signup remain.
 
-.env.example files are tracked for React, backend and Flutter; local .env files are ignored and existing secrets were preserved. Backend CORS_ORIGINS is unchanged: native Android/iOS requests normally have no Origin and are allowed; browser/Flutter Web origins must be allowlisted. Flutter uses flutter_dotenv to load its bundled .env before runApp; plain flutter run works without extra flags. The client environment contains only public configuration such as API_BASE_URL. The face-recognition service remains inactive and unchanged.
+.env.example files are tracked for React, backend and Flutter; local .env files are ignored and existing secrets were preserved. Backend browser origins are unrestricted. Flutter uses flutter_dotenv to load its bundled .env before runApp; plain flutter run works without extra flags. The client environment contains only public configuration such as API_BASE_URL. The face-recognition service remains inactive and unchanged.
 
-Current verification: startup automatically applied migration 003; database inspection confirmed token_version is absent and DEFAULT_ACCOUNT_PASSWORD is 12345678. Requests without Origin and from the configured website origin both returned 200. Web production build, Flutter analysis, existing widget test, backend syntax and formatting/whitespace checks passed. No test source was added or modified; existing account passwords and attendance records were not reset.
+Previous verification: startup automatically applied migration 003; database inspection confirmed token_version is absent and DEFAULT_ACCOUNT_PASSWORD is 12345678. Web production build, Flutter analysis, existing widget test, backend syntax and formatting/whitespace checks passed. No test source was added or modified; existing account passwords and attendance records were not reset.

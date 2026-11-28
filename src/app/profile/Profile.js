@@ -3,18 +3,10 @@ import { useNavigate } from "react-router-dom";
 import SubjectContext from "../../context/subject/SubjectContext";
 import AlertContext from "../../context/alert/AlertContext";
 import AuthContext from "../../context/auth/AuthContext";
+import useSingleFlight from "../../hooks/useSingleFlight";
 import "./Profile.css";
 
 const LAST_ACTIVE_SUBJECT_ID_KEY = "lastActiveSubjectId";
-
-const readFileAsDataUrl = (file) =>
-  new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result);
-    reader.onerror = () =>
-      reject(new Error("Failed to read the selected image"));
-    reader.readAsDataURL(file);
-  });
 
 const Profile = () => {
   const navigate = useNavigate();
@@ -48,8 +40,9 @@ const Profile = () => {
   });
 
   const [passwordSaving, setPasswordSaving] = useState(false);
+  const [profileSaving, setProfileSaving] = useState(false);
 
-  const handleChangePassword = async (e) => {
+  const handleChangePassword = useSingleFlight(async (e) => {
     e.preventDefault();
 
     if (passwordSaving) return;
@@ -131,75 +124,63 @@ const Profile = () => {
     } finally {
       setPasswordSaving(false);
     }
-  };
+  });
 
-  const handleAvatarChange = async (e) => {
+  const handleAvatarChange = useSingleFlight(async (e) => {
     const file = e.target.files?.[0];
     e.target.value = "";
 
     if (!file) return;
 
-    if (isTeacher) {
-      const previewUrl = URL.createObjectURL(file);
-      setProfile((prev) => ({ ...prev, avatar: previewUrl }));
-      setAvatarUploading(true);
+    const previewUrl = URL.createObjectURL(file);
+    const previousAvatar = profile.avatar;
+    setProfile((prev) => ({ ...prev, avatar: previewUrl }));
+    setAvatarUploading(true);
 
-      try {
-        const token = localStorage.getItem("token");
-        const formData = new FormData();
-        formData.append("avatar", file);
+    try {
+      const token = localStorage.getItem("token");
+      const formData = new FormData();
+      formData.append("avatar", file);
 
-        const res = await fetch(
-          `${process.env.REACT_APP_BACKEND_URL}api/users/me/avatar`,
-          {
-            method: "PATCH",
-            headers: {
-              Authorization: `Bearer ${token}`,
-            },
-            body: formData,
-          },
-        );
+      const res = await fetch(
+        `${process.env.REACT_APP_BACKEND_URL}api/users/me/avatar`,
+        {
+          method: "PATCH",
+          headers: { Authorization: `Bearer ${token}` },
+          body: formData,
+        },
+      );
 
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || "Failed to update photo");
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to update photo");
 
-        setProfile((prev) => ({
-          ...prev,
-          avatar: data.avatar || prev.avatar,
-        }));
-        setUser({ ...(storedUser || {}), ...data });
-        showAlert("Updated", "Teacher profile photo updated", "success");
-      } catch (err) {
-        console.error(err);
-        setProfile((prev) => ({
-          ...prev,
-          avatar: storedUser?.avatar || "https://i.pravatar.cc/150",
-        }));
-        showAlert(
-          "Failed",
-          err.message || "Failed to update profile photo",
-          "danger",
-        );
-      } finally {
-        URL.revokeObjectURL(previewUrl);
-        setAvatarUploading(false);
-      }
+      setProfile((prev) => ({
+        ...prev,
+        avatar: data.avatar,
+      }));
+      setUser({ ...(storedUser || {}), ...data });
+      showAlert("Updated", "Profile photo updated", "success");
+    } catch (err) {
+      console.error("PROFILE PHOTO UPLOAD ERROR:", err);
+      setProfile((prev) => ({ ...prev, avatar: previousAvatar }));
+      showAlert("Failed", err.message || "Failed to update photo", "danger");
+    } finally {
+      URL.revokeObjectURL(previewUrl);
+      setAvatarUploading(false);
+    }
+  });
 
+  const handleSave = useSingleFlight(async () => {
+    if (!profile.institution.trim()) {
+      showAlert(
+        "Institution required",
+        "Enter your institution before saving.",
+        "danger",
+      );
       return;
     }
 
-    try {
-      const nextAvatar = await readFileAsDataUrl(file);
-      setProfile((prev) => ({
-        ...prev,
-        avatar: nextAvatar,
-      }));
-    } catch (err) {
-      showAlert("Error", err.message, "danger");
-    }
-  };
-
-  const handleSave = async () => {
+    setProfileSaving(true);
     try {
       const token = localStorage.getItem("token");
 
@@ -214,8 +195,7 @@ const Profile = () => {
           body: JSON.stringify({
             name: profile.name,
             department: profile.department,
-            institution: profile.institution,
-            avatar: isTeacher ? undefined : profile.avatar,
+            institution: profile.institution.trim(),
             defaultMode: preferences.defaultMode,
             defaultThreshold: preferences.threshold,
           }),
@@ -234,9 +214,15 @@ const Profile = () => {
       showAlert("Updated", "Your profile has been updated", "primary");
     } catch (err) {
       console.error(err);
-      showAlert("Failed", "Failed to update your profile", "danger");
+      showAlert(
+        "Failed",
+        err.message || "Failed to update your profile",
+        "danger",
+      );
+    } finally {
+      setProfileSaving(false);
     }
-  };
+  });
 
   const handleBackToDashboard = () => {
     const activeSubjectId =
@@ -375,6 +361,7 @@ const Profile = () => {
                 <label>Institution</label>
                 <input
                   value={profile.institution}
+                  required
                   onChange={(e) =>
                     setProfile({ ...profile, institution: e.target.value })
                   }
@@ -387,8 +374,12 @@ const Profile = () => {
               >
                 Back to dashboard
               </button>
-              <button className="btn btn-primary mx-2" onClick={handleSave}>
-                Save Changes
+              <button
+                className="btn btn-primary mx-2"
+                onClick={handleSave}
+                disabled={avatarUploading || profileSaving}
+              >
+                {profileSaving ? "Saving…" : "Save Changes"}
               </button>
 
               <div className="password-section">
@@ -530,8 +521,12 @@ const Profile = () => {
                 Back to dashboard
               </button>
 
-              <button className="btn btn-primary" onClick={handleSave}>
-                Save Preferences
+              <button
+                className="btn btn-primary"
+                onClick={handleSave}
+                disabled={avatarUploading || profileSaving}
+              >
+                {profileSaving ? "Saving…" : "Save Preferences"}
               </button>
             </>
           )}

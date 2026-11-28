@@ -1,17 +1,8 @@
 const multer = require("multer");
 
-const ALLOWED_IMAGE_TYPES = [
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-];
+const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
-const ALLOWED_VIDEO_TYPES = [
-  "video/mp4",
-  "video/webm",
-  "video/quicktime",
-];
-
+const ALLOWED_VIDEO_TYPES = ["video/mp4", "video/webm", "video/quicktime"];
 
 /**
  * Face registration upload.
@@ -38,11 +29,7 @@ const faceRegistrationUpload = multer({
   },
 
   fileFilter(req, file, cb) {
-    if (
-      ALLOWED_IMAGE_TYPES.includes(
-        file.mimetype,
-      )
-    ) {
+    if (ALLOWED_IMAGE_TYPES.includes(file.mimetype)) {
       cb(null, true);
       return;
     }
@@ -54,7 +41,6 @@ const faceRegistrationUpload = multer({
     );
   },
 });
-
 
 /**
  * Kept for other existing parts of the application
@@ -68,11 +54,7 @@ const faceImageUpload = multer({
   },
 
   fileFilter(req, file, cb) {
-    if (
-      ALLOWED_IMAGE_TYPES.includes(
-        file.mimetype,
-      )
-    ) {
+    if (ALLOWED_IMAGE_TYPES.includes(file.mimetype)) {
       cb(null, true);
     } else {
       cb(
@@ -84,20 +66,11 @@ const faceImageUpload = multer({
   },
 });
 
-
 const profileImageUpload = multer({
   storage: multer.memoryStorage(),
 
-  limits: {
-    fileSize: 5 * 1024 * 1024,
-  },
-
   fileFilter(req, file, cb) {
-    if (
-      ALLOWED_IMAGE_TYPES.includes(
-        file.mimetype,
-      )
-    ) {
+    if (ALLOWED_IMAGE_TYPES.includes(file.mimetype)) {
       cb(null, true);
     } else {
       cb(
@@ -109,7 +82,6 @@ const profileImageUpload = multer({
   },
 });
 
-
 const faceMediaUpload = multer({
   storage: multer.memoryStorage(),
 
@@ -118,10 +90,7 @@ const faceMediaUpload = multer({
   },
 
   fileFilter(req, file, cb) {
-    const allowed = [
-      ...ALLOWED_IMAGE_TYPES,
-      ...ALLOWED_VIDEO_TYPES,
-    ];
+    const allowed = [...ALLOWED_IMAGE_TYPES, ...ALLOWED_VIDEO_TYPES];
 
     if (allowed.includes(file.mimetype)) {
       cb(null, true);
@@ -159,20 +128,12 @@ const classroomImageUpload = multer({
   },
 
   fileFilter(req, file, cb) {
-    if (
-      ALLOWED_IMAGE_TYPES.includes(
-        file.mimetype,
-      )
-    ) {
+    if (ALLOWED_IMAGE_TYPES.includes(file.mimetype)) {
       cb(null, true);
       return;
     }
 
-    cb(
-      new Error(
-        "Only JPEG, PNG, or WebP classroom images are allowed",
-      ),
-    );
+    cb(new Error("Only JPEG, PNG, or WebP classroom images are allowed"));
   },
 });
 
