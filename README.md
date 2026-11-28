@@ -1,6 +1,6 @@
-# Smart Attendance — website and shared backend
+# Attendify — website and shared backend
 
-React website, Express API, PostgreSQL schema and retained Python recognition service. The [Flutter client](../attendify_mobile/README.md) shares this API/database. Read [handover.md](handover.md) for architecture and [ISSUES_REVIEW.md](ISSUES_REVIEW.md) for implementation/deferred statuses.
+React website, Express API, PostgreSQL schema and retained Python recognition service. The [Flutter client](../attendify_mobile/README.md) shares this API/database. Read [handover.md](handover.md) for architecture and deferred work.
 
 ## Current rules
 
@@ -9,6 +9,10 @@ React website, Express API, PostgreSQL schema and retained Python recognition se
 - Programmes, semesters, subject metadata and enrollments come from PostgreSQL, without a bundled application catalogue.
 - Matching programme/semester updates re-enroll students, including previous admin removals.
 - Teachers view rosters and take attendance; administrators manage accounts, subjects, assignments and enrollment.
+- Students and teachers can upload JPEG, PNG or WebP profile photos and edit their required Institution field. Profile changes use authenticated API routes.
+- Web write actions ignore repeat clicks while their request is pending. The Flutter app uses the same protection for active writes and navigation taps.
+- The mobile teacher dashboard shows total students, classes held, today's present count and today's absent count. Manual attendance saves reload the day and refresh the dashboard; the shared Attendify loading view stays visible for at least one second.
+- The mobile Profile info menu shows developer details and offers one bug report or feature request email addressed to both developers.
 
 ## Setup
 
@@ -68,9 +72,9 @@ The local account-security/semester migration has been applied. The app's DB rol
 npm run both
 ```
 
-This starts React at port 3000 and API at port 5000. Other devices can open the VM's network name or address on port 3000 for testing. `/landing` offers login and `/admin/login` is the admin console. Separate processes: `npm start` and `npm run backend`. Use the production build and HTTPS reverse proxy for regular campus access; see [network deployment](docs/network-deployment.md).
+This starts React at port 3000 and API at port 5000. Other devices can open the VM's LAN address or a private DNS name on port 3000 for testing. A network administrator can create a campus-only DNS record; a hosts-file entry on each device is a small-scale alternative. `/landing` offers login and `/admin/login` is the admin console. Separate processes: `npm start` and `npm run backend`. For regular campus access, serve the production build behind an HTTPS reverse proxy and forward `/api` to the backend.
 
-The signed-in navbar has an Android download icon beside the profile photo. It opens installation steps and downloads the fixed file at `public/apk/Attendify.apk` (served as `/apk/Attendify.apk`). On Windows, run `build-attendify-apk.bat` from this website folder to build the sibling `attendify_mobile` Flutter project, copy its APK to that fixed path, and rebuild the deployable website in `build`. Flutter and npm must be on PATH. The script currently builds a debug APK; configure release signing before regular distribution. Android updates require the same app ID and signing key as the installed version.
+The signed-in navbar has an Android download icon beside the profile photo. Its panel stays visible on phones as a bottom sheet and serves the manually maintained file at `public/apk/Attendify.apk` through `/apk/Attendify.apk`. Keep that exact filename when replacing the APK. Android updates require the same application ID and signing key, and devices may still warn about an APK installed outside an app store.
 
 Python is **not required for the active manual workflow**. Its launch commands remain `npm run face-service` (Windows) and `npm run with-face-service` (all three processes). Existing recognition upload/model contracts remain documented in the handover and have not been repaired or recalibrated.
 
@@ -94,4 +98,4 @@ npm test -- --watchAll=false --passWithNoTests
 
 No new test code was added, per instruction; the global policy requires asking before adding it. The web project currently has no app-owned tests and the backend has no test framework. Run existing build/lint/manual checks and report their actual outcomes. `/health` reports API process health, not a DB readiness query.
 
-No complete deployment pipeline/license file is present. Retained face-service implementation details and deferred risks are in the handover; production Android identity/signing is documented in the mobile README.
+No complete deployment pipeline/license file is present. Retained face-service implementation details and deferred risks are in the handover; Android identity/signing is documented in the mobile README.

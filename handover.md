@@ -1,8 +1,8 @@
-# Smart Attendance — website and backend handover
+# Attendify — website and backend handover
 
 ## Network/security update (2026-11-28)
 
-For the current college LAN setup and release steps, follow [docs/network-deployment.md](docs/network-deployment.md). The website now uses same-origin `/api` with a CRA development proxy. Production API binding defaults to loopback; the HTTPS reverse proxy exposes the service. API responses use `Cache-Control: no-store` and Express no longer advertises its framework. New admin-imported accounts continue to use `DEFAULT_ACCOUNT_PASSWORD=12345678`, as requested. Existing passwords and sessions are unchanged. Student and teacher profile photo uploads share the authenticated `/api/users/me/avatar` route. The profile photo file size check was removed; accepted types remain JPEG, PNG and WebP.
+The website uses same-origin `/api` with a CRA development proxy; a production HTTPS reverse proxy must forward `/api` to the backend. Give the VM a private DNS record if users need a campus-only name. API responses use `Cache-Control: no-store` and Express does not advertise its framework. New admin-imported accounts continue to use `DEFAULT_ACCOUNT_PASSWORD=12345678`, as requested. Existing passwords and sessions are unchanged. Student and teacher profile photos use the authenticated `/api/users/me/avatar` route. Profile-photo uploads accept JPEG, PNG and WebP with no route-specific file-size cap.
 
 Profile updates and admin student/teacher imports or teacher updates now require a nonblank Institution. A fresh schema enforces this in `users`; no existing database was rewritten because historical blank institutions need their actual values. The mobile profile exposes this field and checks persisted avatars by reading `/api/users/me` after upload. Redeploy and restart the VM backend to activate student photo uploads and the Institution validation.
 
@@ -12,11 +12,11 @@ The API no longer maintains a browser-origin allowlist. Express uses unrestricte
 
 Active website mutations use `useSingleFlight` to reject repeat clicks while a request is pending. This covers profile changes, manual attendance, teacher thresholds, admin accounts, imports, subjects and enrollment. Buttons keep their existing saving states; profile saves and delete confirmations now show a busy state too.
 
-The signed-in navbar has an Android install popover beside the profile photo. Its download link always targets `/apk/Attendify.apk` from `public/apk/Attendify.apk`. Run `build-attendify-apk.bat` in the website folder to build the sibling `attendify_mobile` project, copy its debug APK to that fixed name, and rebuild the production website. Flutter and npm must be on PATH. Configure a properly signed release build for regular distribution and updates with the same app ID and signing key.
+The signed-in navbar has an Android install popover beside the profile photo. It is rendered at the document level so the navbar blur cannot clip it; on phones it becomes a bottom sheet with a scrollable height and safe-area padding. Its download link always targets `/apk/Attendify.apk` from the manually maintained `public/apk/Attendify.apk`. Keep that exact filename when replacing the APK. Android updates require the same application ID and signing key; sideload warnings may still appear. The current release APK bundles an HTTP API URL, while its Android manifest disallows cleartext traffic, so API access on a phone remains unverified.
 
 ## Start here
 
-Current policy: public signup is closed; only administrators create accounts. Manual attendance is active, one subject/date record per day. Programme/semester choices come from database tables only. Matching academic updates re-enroll students, as requested. Face-recognition code remains retained and hidden from normal entry points; its issues are deferred in [ISSUES_REVIEW.md](ISSUES_REVIEW.md).
+Current policy: public signup is closed; only administrators create accounts. Manual attendance is active, one subject/date record per day. Programme/semester choices come from database tables only. Matching academic updates re-enroll students, as requested. Face-recognition code remains retained and hidden from normal entry points; its known limitations are listed below.
 
 Read [README.md](README.md) for setup and the sibling [mobile handover](../attendify_mobile/handover.md) for Flutter. Check git status before editing. The global test policy at C:/Users/Dell/.codex/test.md requires explicit opt-in before writing test code; the user declined new test code for this task.
 
@@ -29,7 +29,7 @@ Read [README.md](README.md) for setup and the sibling [mobile handover](../atten
 - Manual/override saves validate UUIDs, dates, real booleans and unique IDs, lock subject/student rows, and save records/aggregates transactionally through services/attendanceService.js.
 - Student deletion refreshes enrollment counts and daily aggregates in the same transaction.
 - Student subject responses now include DB program/semester. Overview separates overallAttendance from subjectAverage; avgAttendance aliases the actual subject average.
-- JSON requests are bounded at 5 MB; browser origins are unrestricted; authentication has bounded process-local throttling; PORT is configurable. Browser layout JSON parsing is guarded.
+- Browser origins are unrestricted; authentication has bounded process-local throttling; PORT is configurable. Browser layout JSON parsing is guarded. Express currently uses its default JSON parser limit; do not send profile photos as JSON.
 - Backend startup runs pending versioned migrations transactionally before listening, skips applied versions, and fails closed on a migration error. db:migrate remains an optional manual command. The account-security fields and removal of the separate student semester cap were applied to the local DB. The app role lacks REFERENCES privileges on academic tables: their owner must run db/admin/academic_constraints.sql for existing-database composite FKs. Active controllers validate against DB options regardless; fresh bootstrap includes those FKs.
 - npm run both starts website/API only; with-face-service additionally starts Python. Recognition internals were not changed.
 
@@ -40,10 +40,10 @@ Read [README.md](README.md) for setup and the sibling [mobile handover](../atten
 
 ## Product and architecture
 
-Smart Attendance manages academic subjects, enrollment, daily attendance, and reports.
+Attendify manages academic subjects, enrollment, daily attendance, and reports.
 
 - Admin: manages student/teacher accounts, CSV imports/exports, subjects, teacher assignment, and enrollment.
-- Teacher: selects assigned subjects, marks manual/face attendance, corrects recognition, sees reports, registers enrolled students' faces, and changes preferences.
+- Teacher: selects assigned subjects, marks manual attendance, sees rosters/reports, and changes preferences. Recognition code is retained but hidden from normal use.
 - Student: views enrolled subjects, personal attendance/reports and class roster, edits profile/password, with face registration currently hidden.
 
 ```text
@@ -61,29 +61,29 @@ No active Supabase client or mobile-local recognition exists. Supabase remains a
 
 All backend paths in this document are relative to `attendance-app-cu backend/` unless otherwise stated.
 
-| Area                | Files and responsibilities                                                                                                                                  |
-| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Browser startup     | `src/index.js`: StrictMode plus Auth/Alert/Subject providers; `src/App.js`: routes                                                                          |
-| Public auth         | `src/app/login/LandingPage.js` opens LoginForm only; legacy signup files are inactive                                                                       |
-| Web state           | `src/context/auth/AuthContext.js`, `subject/SubjectState.js`, `alert/AlertState.js`                                                                         |
-| Layout              | `src/app/layout/Layout.js`, `navbar/`, `sidebar/TeacherSidebar.js`, `sidebar/StudentSidebar.js`, `footer/`                                                  |
-| Teacher features    | `src/app/teacher/{dashboard,attendance,students,reports}/`                                                                                                  |
-| Student features    | `src/app/student/{dashboard,attendance,students,reports}/`; real backend calls                                                                              |
-| Admin               | `src/app/admin/AdminLayout.jsx`, `AdminLogin.jsx`, `AdminDashboard.jsx`, `AdminStudents.jsx`, `AdminTeachers.jsx`, `AdminSubjects.jsx`                      |
-| Profile             | `src/app/profile/Profile.js`: personal details, teacher avatar, password change, student face registration                                                  |
-| Attendance UI       | `src/components/manualAttendance/ManualAttendancePanel.js`, `autoAttendance/AutoAttendancePanel.js`                                                         |
-| Face registration   | `src/components/faceRegisterModal/FaceRegisterModal.js`, reused by roster/profile                                                                           |
-| Shared UI           | `components/{alert,confirm,skeletons,studentModal,studentDetailsModal,premiumDatePicker}/`; `hooks/useDelayedLoading.js` delays skeletons 140 ms by default |
-| Public assets       | `public/data/*_import_template.csv`, images, manifest, `public/index.html`                                                                                  |
-| API startup         | `server.js`: route mounts, JSON parsing, health, API 404, errors, configurable PORT (default 5000)                                                            |
-| DB                  | `config/db.js`, `scripts/initDb.js`, `db/schema.sql`                                                                                                        |
-| API boundaries      | `routes/` and `middleware/{authMiddleware,roleMiddleware,uploadMiddleware}.js`                                                                              |
-| Business logic      | `controllers/{auth,users,academic,subject,student,attendance,face,admin}Controller.js`                                                                      |
-| Python adapter      | `utils/faceService.js`: buffers → base64 JSON, axios, timeout                                                                                               |
-| Face service        | Root `face_service/{app,face_engine,image_utils,recognition_worker,config}.py`                                                                              |
-| Dependencies/launch | Root/backend package manifests and locks; `face_service/requirements.txt`, `start.ps1`, `start.sh`                                                          |
+| Area                | Files and responsibilities                                                                                                                                      |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Browser startup     | `src/index.js`: StrictMode plus Auth/Alert/Subject providers; `src/App.js`: routes                                                                              |
+| Public auth         | `src/app/login/LandingPage.js` opens LoginForm only; legacy signup files are inactive                                                                           |
+| Web state           | `src/context/auth/AuthContext.js`, `subject/SubjectState.js`, `alert/AlertState.js`                                                                             |
+| Layout              | `src/app/layout/Layout.js`, `navbar/`, `sidebar/TeacherSidebar.js`, `sidebar/StudentSidebar.js`, `footer/`                                                      |
+| Teacher features    | `src/app/teacher/{dashboard,attendance,students,reports}/`                                                                                                      |
+| Student features    | `src/app/student/{dashboard,attendance,students,reports}/`; real backend calls                                                                                  |
+| Admin               | `src/app/admin/AdminLayout.jsx`, `AdminLogin.jsx`, `AdminDashboard.jsx`, `AdminStudents.jsx`, `AdminTeachers.jsx`, `AdminSubjects.jsx`                          |
+| Profile             | `src/app/profile/Profile.js`: personal details, student/teacher avatar and password change; `src/components/apkInstall/ApkInstallPopover.jsx`: navbar APK panel |
+| Attendance UI       | `src/components/manualAttendance/ManualAttendancePanel.js`, `autoAttendance/AutoAttendancePanel.js`                                                             |
+| Face registration   | `src/components/faceRegisterModal/FaceRegisterModal.js`, reused by roster/profile                                                                               |
+| Shared UI           | `components/{alert,confirm,skeletons,studentModal,studentDetailsModal,premiumDatePicker}/`; `hooks/useDelayedLoading.js` delays skeletons 140 ms by default     |
+| Public assets       | `public/data/*_import_template.csv`, images, manifest, `public/index.html`, fixed APK `public/apk/Attendify.apk`                                                |
+| API startup         | `server.js`: route mounts, JSON parsing, health, API 404, errors, configurable PORT (default 5000)                                                              |
+| DB                  | `config/db.js`, `scripts/initDb.js`, `db/schema.sql`                                                                                                            |
+| API boundaries      | `routes/` and `middleware/{authMiddleware,roleMiddleware,uploadMiddleware}.js`                                                                                  |
+| Business logic      | `controllers/{auth,users,academic,subject,student,attendance,face,admin}Controller.js`                                                                          |
+| Python adapter      | `utils/faceService.js`: buffers → base64 JSON, axios, timeout                                                                                                   |
+| Face service        | Root `face_service/{app,face_engine,image_utils,recognition_worker,config}.py`                                                                                  |
+| Dependencies/launch | Root/backend package manifests and locks; `face_service/requirements.txt`, `start.ps1`, `start.sh`                                                              |
 
-The website uses existing CSS and Bootstrap utilities. `public/index.html` loads Bootstrap 5.3.8 CSS/JS, Font Awesome and a Google font externally; Lucide is also installed. Tailwind is not configured. Follow the user's UI UX Pro Max/Tailwind-first instructions for future UI changes while preserving existing themes; do not silently migrate the whole app during an unrelated change.
+The website uses existing CSS and Bootstrap utilities. `public/index.html` loads Bootstrap 5.3.8 CSS/JS, Font Awesome and a Google font externally; Lucide is also installed. Tailwind v3 is configured with the `tw-` prefix and preflight disabled. Follow the user's UI UX Pro Max/Tailwind-first instructions for future UI changes while preserving existing themes.
 
 ## Browser navigation and state
 
@@ -151,7 +151,7 @@ Startup requires `JWT_SECRET`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD`. No fallback 
 | `POST /api/auth/login`                                 | `{email,password}` → `{token,user:{id,name,email,role,avatar}}`                                                                                                      |
 | `GET /api/users/me`                                    | Flat profile with DB-derived student attendance_target; teacher `default_mode/default_threshold`; student `student_id/roll_no/face_registered/attendance_percentage` |
 | `PATCH /api/users/me`                                  | `{name,department,institution,avatar,defaultMode,defaultThreshold}` as needed; teacher preferences only apply to teacher                                             |
-| `PATCH /api/users/me/avatar`                           | Teacher/student multipart `avatar`, JPEG/PNG/WebP ≤5 MiB → updated user with avatar                                                                                  |
+| `PATCH /api/users/me/avatar`                           | Teacher/student multipart `avatar`, JPEG/PNG/WebP; no route-specific file-size cap → updated user with avatar                                                        |
 | `PATCH /api/users/me/password`                         | `{currentPassword,newPassword}`; new password 8–128 chars and different                                                                                              |
 | `GET /api/subject/teacher`                             | Assigned subjects as DB-shaped array with subject_id/program                                                                                                         |
 | `GET /api/subject/student`                             | Enrollments as `{subjectId,name,threshold,totalStudents,teacher,joinedOn}[]`                                                                                         |
@@ -243,7 +243,7 @@ Root scripts: start (CRA), backend, both (web/API), face-service (PowerShell), w
 
 ## Remaining/deferred work
 
-[ISSUES_REVIEW.md](ISSUES_REVIEW.md) is the per-issue status register. Face-recognition findings remain deferred; only change them if they block manual attendance. Daily attendance and matching academic re-enrollment are explicit user decisions. Owner-only academic foreign keys and real Android release identity/signing need deployment-owner input. Login throttling is process-local; multi-instance deployments need shared storage.
+Face-recognition findings remain deferred; only change them if they block manual attendance. Daily attendance and matching academic re-enrollment are explicit user decisions. Existing-database academic foreign keys require the database owner's SQL step. Android release identity/signing must remain stable across distributed updates. Login throttling is process-local; multi-instance deployments need shared storage.
 
 ## Verification and next-agent workflow
 
@@ -257,7 +257,7 @@ The face pipeline sections above describe retained inactive code. Its recognitio
 
 - Web production build with CI=true: passed, including the configured ESLint checks.
 - Flutter analyze --no-pub: no issues; existing flutter test --no-pub: 1 widget test passed.
-- Android debug APK: built successfully; release signing/identity still requires user configuration. Existing AGP/Kotlin future-support warnings remain documented, without a dependency upgrade in this task.
+- Android debug APK was built during the earlier manual-workflow update. The current website APK matches a later local release artifact. Existing AGP/Kotlin future-support warnings were not addressed here.
 - Backend JavaScript syntax checks, documentation links, formatting and diff whitespace checks: passed.
 - Local API checks: signup 403; invalid login types 400; configured admin login/list reads 200; academic options 200. No attendance records/accounts were created or deleted during verification.
 - Website and Flutter web login interfaces were visually reviewed; website invalid-login feedback was checked. No physical Android/iOS device was connected; full device/manual-save acceptance remains to be performed.

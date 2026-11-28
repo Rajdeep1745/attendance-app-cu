@@ -94,7 +94,7 @@ export default function ApkInstallPopover({ onOpen }) {
                       Attendify for Android
                     </h3>
                     <p className="tw-m-0 tw-text-xs tw-text-slate-500">
-                      Test APK
+                      Android APK
                     </p>
                   </div>
                 </div>
