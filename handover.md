@@ -12,6 +12,8 @@ The API no longer maintains a browser-origin allowlist. Express uses unrestricte
 
 Active website mutations use `useSingleFlight` to reject repeat clicks while a request is pending. This covers profile changes, manual attendance, teacher thresholds, admin accounts, imports, subjects and enrollment. Buttons keep their existing saving states; profile saves and delete confirmations now show a busy state too.
 
+The signed-in navbar has an Android install popover beside the profile photo. Its download link always targets `/apk/Attendify.apk` from `public/apk/Attendify.apk`. Run `build-attendify-apk.bat` in the website folder to build the sibling `attendify_mobile` project, copy its debug APK to that fixed name, and rebuild the production website. Flutter and npm must be on PATH. Configure a properly signed release build for regular distribution and updates with the same app ID and signing key.
+
 ## Start here
 
 Current policy: public signup is closed; only administrators create accounts. Manual attendance is active, one subject/date record per day. Programme/semester choices come from database tables only. Matching academic updates re-enroll students, as requested. Face-recognition code remains retained and hidden from normal entry points; its issues are deferred in [ISSUES_REVIEW.md](ISSUES_REVIEW.md).

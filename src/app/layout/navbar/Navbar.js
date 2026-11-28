@@ -2,6 +2,7 @@ import { useState, useRef, useEffect, useContext } from "react";
 import { NavLink, useParams } from "react-router-dom";
 import AuthContext from "../../../context/auth/AuthContext";
 import DeveloperModal from "../../../components/developerModal/DeveloperModal";
+import ApkInstallPopover from "../../../components/apkInstall/ApkInstallPopover";
 
 import "./Navbar.css";
 
@@ -128,6 +129,7 @@ const Navbar = (props) => {
         </ul>
 
         <div className="navbar-right" ref={dropdownRef}>
+          <ApkInstallPopover onOpen={() => setDropdownOpen(false)} />
           <div
             className="profile"
             onClick={() => setDropdownOpen((prev) => !prev)}

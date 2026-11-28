@@ -70,6 +70,8 @@ npm run both
 
 This starts React at port 3000 and API at port 5000. Other devices can open the VM's network name or address on port 3000 for testing. `/landing` offers login and `/admin/login` is the admin console. Separate processes: `npm start` and `npm run backend`. Use the production build and HTTPS reverse proxy for regular campus access; see [network deployment](docs/network-deployment.md).
 
+The signed-in navbar has an Android download icon beside the profile photo. It opens installation steps and downloads the fixed file at `public/apk/Attendify.apk` (served as `/apk/Attendify.apk`). On Windows, run `build-attendify-apk.bat` from this website folder to build the sibling `attendify_mobile` Flutter project, copy its APK to that fixed path, and rebuild the deployable website in `build`. Flutter and npm must be on PATH. The script currently builds a debug APK; configure release signing before regular distribution. Android updates require the same app ID and signing key as the installed version.
+
 Python is **not required for the active manual workflow**. Its launch commands remain `npm run face-service` (Windows) and `npm run with-face-service` (all three processes). Existing recognition upload/model contracts remain documented in the handover and have not been repaired or recalibrated.
 
 ## Administrator workflow
