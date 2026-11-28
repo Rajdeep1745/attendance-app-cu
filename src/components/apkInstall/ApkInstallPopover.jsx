@@ -2,11 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Download, Smartphone, X } from "lucide-react";
 
-const apkUrl = `${(process.env.PUBLIC_URL || "").replace(/\/$/, "")}/apk/Attendify.apk`;
+const apkApiUrl = `${(process.env.REACT_APP_BACKEND_URL || "/").replace(/\/?$/, "/")}api/app/apk`;
 
 export default function ApkInstallPopover({ onOpen }) {
   const [open, setOpen] = useState(false);
   const [downloadStarted, setDownloadStarted] = useState(false);
+  const [apk, setApk] = useState(null);
+  const [apkStatus, setApkStatus] = useState("loading");
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const rootRef = useRef(null);
   const panelRef = useRef(null);
   const triggerRef = useRef(null);
@@ -41,6 +44,40 @@ export default function ApkInstallPopover({ onOpen }) {
 
   useEffect(() => () => clearTimeout(resetTimer.current), []);
 
+  useEffect(() => {
+    if (!open) return undefined;
+
+    const controller = new AbortController();
+    setApkStatus("loading");
+    setApk(null);
+
+    fetch(`${apkApiUrl}/latest`, { signal: controller.signal, cache: "no-store" })
+      .then(async (response) => {
+        if (response.status === 404) return null;
+        if (!response.ok) throw new Error("Could not check the latest APK.");
+        return response.json();
+      })
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        if (!result) {
+          setApkStatus("empty");
+        } else if (
+          typeof result.fileName === "string" &&
+          result.fileName.endsWith(".apk")
+        ) {
+          setApk(result);
+          setApkStatus("ready");
+        } else {
+          setApkStatus("error");
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setApkStatus("error");
+      });
+
+    return () => controller.abort();
+  }, [open, loadAttempt]);
+
   const startDownload = (event) => {
     if (downloadLocked.current) {
       event.preventDefault();
@@ -66,7 +103,11 @@ export default function ApkInstallPopover({ onOpen }) {
         title="Get the Android app"
         onClick={() => {
           onOpen?.();
-          setOpen((previous) => !previous);
+          if (!open) {
+            setApkStatus("loading");
+            setApk(null);
+          }
+          setOpen(!open);
         }}
         className="tw-flex tw-h-11 tw-w-11 tw-items-center tw-justify-center tw-rounded-full tw-border-2 tw-border-white tw-bg-violet-700 tw-text-white tw-shadow-lg tw-transition-colors hover:tw-bg-violet-800 focus-visible:tw-outline focus-visible:tw-outline-2 focus-visible:tw-outline-offset-2 focus-visible:tw-outline-violet-700"
       >
@@ -94,7 +135,9 @@ export default function ApkInstallPopover({ onOpen }) {
                       Attendify for Android
                     </h3>
                     <p className="tw-m-0 tw-text-xs tw-text-slate-500">
-                      Android APK
+                      {apk?.version
+                        ? `Android APK · ${apk.version}`
+                        : "Android APK"}
                     </p>
                   </div>
                 </div>
@@ -123,16 +166,51 @@ export default function ApkInstallPopover({ onOpen }) {
                 </li>
               </ol>
 
-              <a
-                href={apkUrl}
-                download="Attendify.apk"
-                onClick={startDownload}
-                aria-disabled={downloadStarted}
-                className="tw-flex tw-min-h-11 tw-items-center tw-justify-center tw-gap-2 tw-rounded-xl tw-bg-violet-700 tw-px-4 tw-py-2 tw-text-sm tw-font-semibold tw-text-white tw-no-underline hover:tw-bg-violet-800 hover:tw-text-white focus-visible:tw-outline focus-visible:tw-outline-2 focus-visible:tw-outline-offset-2 focus-visible:tw-outline-violet-700"
-              >
-                <Download size={17} aria-hidden="true" />
-                {downloadStarted ? "Download started" : "Download APK"}
-              </a>
+              <div aria-live="polite" aria-busy={apkStatus === "loading"}>
+                {apkStatus === "ready" ? (
+                  <a
+                    href={`${apkApiUrl}/download`}
+                    download={apk.fileName}
+                    onClick={startDownload}
+                    aria-disabled={downloadStarted}
+                    className="tw-flex tw-min-h-11 tw-items-center tw-justify-center tw-gap-2 tw-rounded-xl tw-bg-violet-700 tw-px-4 tw-py-2 tw-text-sm tw-font-semibold tw-text-white tw-no-underline hover:tw-bg-violet-800 hover:tw-text-white focus-visible:tw-outline focus-visible:tw-outline-2 focus-visible:tw-outline-offset-2 focus-visible:tw-outline-violet-700"
+                  >
+                    <Download size={17} aria-hidden="true" />
+                    {downloadStarted ? "Download started" : "Download APK"}
+                  </a>
+                ) : (
+                  <div className="tw-space-y-2">
+                    <button
+                      type="button"
+                      disabled
+                      className="tw-flex tw-min-h-11 tw-w-full tw-items-center tw-justify-center tw-rounded-xl tw-bg-slate-200 tw-px-4 tw-py-2 tw-text-sm tw-font-semibold tw-text-slate-600"
+                    >
+                      {apkStatus === "loading"
+                        ? "Checking APK…"
+                        : "Download unavailable"}
+                    </button>
+                    {(apkStatus === "empty" || apkStatus === "error") && (
+                      <div className="tw-flex tw-items-center tw-justify-between tw-gap-3 tw-text-sm tw-text-slate-600">
+                        <span>
+                          {apkStatus === "empty"
+                            ? "No APK is available yet."
+                            : "Could not check the APK. Try again."}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setApkStatus("loading");
+                            setLoadAttempt((attempt) => attempt + 1);
+                          }}
+                          className="tw-rounded tw-border-0 tw-bg-transparent tw-p-2 tw-font-semibold tw-text-violet-700 hover:tw-text-violet-900 focus-visible:tw-outline focus-visible:tw-outline-2 focus-visible:tw-outline-violet-700"
+                        >
+                          Retry
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
           </div>,
           document.body,

@@ -13,6 +13,7 @@ const userRoutes = require("./routes/usersRoutes");
 const faceRoutes = require("./routes/faceRoutes");
 const adminRoutes = require("./routes/adminRoutes");
 const academicRoutes = require("./routes/academicRoutes");
+const apkRoutes = require("./routes/apkRoutes");
 
 const app = express();
 app.disable("x-powered-by");
@@ -32,6 +33,7 @@ app.use("/api/users", userRoutes);
 app.use("/api/face", faceRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/academic", academicRoutes);
+app.use("/api/app/apk", apkRoutes);
 
 app.use("/api/health", (req, res) => {
   res.status(200).json({ status: "API is running" });
